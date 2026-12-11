@@ -4,6 +4,10 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Preserve signed submission evidence through contradictory provider errors, delayed transaction outputs, and restarts after provider acceptance. Recover finite ledger bounds from verified legacy transaction bytes.
+- Keep unresolved positions visible ahead of resolved history and retain the last Portfolio view during a failed request. Verify seventeen consecutive partial vesting claims.
+- Bound and cancel NuFi startup, discard late connection responses, and preserve Live context in fresh widget Checkout and Passport tabs.
+- Verify a full legacy v1 contribution and resolution lifecycle and exercise a production crash between provider acceptance and the local completion write.
 - Integrated NuFiConnect Google onboarding for explicitly enabled Preprod deployments and moved extension wallets onto the same CIP-30 review and signing flow.
 - Added a durable submission record with signed-byte retry, ledger slot bounds, restart recovery, and alpha.2 database migration.
 - Added beneficiary vesting in Portfolio. Trace the registered original lock through authenticated spends and reconcile buyer receipts independently of the resolver.

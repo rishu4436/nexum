@@ -234,20 +234,27 @@ function providerError(error: unknown): { status?: number; detail: string } {
     try { source = JSON.parse(message); } catch { return { detail: message }; }
   }
   if (!source || typeof source !== "object") return { detail: "" };
-  const data = source as { status?: number; status_code?: number; message?: string; response?: { status?: number; data?: unknown } };
-  return { status: data.status_code ?? data.status ?? data.response?.status, detail: JSON.stringify(data.response?.data ?? data.message ?? source).slice(0, 1200) };
+  const data = source as { status?: number; status_code?: number; message?: string; error?: unknown; response?: { status?: number; data?: unknown } };
+  const statuses = new Set([data.status_code, data.status, data.response?.status].filter((status) => status !== undefined));
+  let detail = "";
+  try {
+    detail = JSON.stringify([data.message, data.error, data.response?.data, data instanceof Error ? undefined : data]);
+  } catch { /* Unreadable responses are never definitive rejections. */ }
+  return { status: statuses.size === 1 ? statuses.values().next().value : undefined, detail };
 }
 
-const bodyRejected = (error: unknown) => {
+export function bodyRejected(error: unknown) {
   const { status, detail } = providerError(error);
   return (status === 400 || status === 422) &&
-    !/BadInputs|OutsideValidity|TranslationLogicMissingInput|UnknownInput/i.test(detail) &&
-    /MissingVKeyWitnesses|InvalidWitnesses|FeeTooSmall|MaxTxSize|ValueNotConserved/i.test(detail);
-};
+    detail.length <= 64_000 &&
+    !/BadInputs|OutsideValidity|TranslationLogicMissingInput|UnknownInput|already|mempool|timeout|temporar|unavailable|ValueNotConserved/i.test(detail) &&
+    /MissingVKeyWitnesses|InvalidWitnesses|FeeTooSmall|MaxTxSize/i.test(detail);
+}
 
-const observationState = (intent: Intent) => ({
+const observationState = (intent: Intent, slot: number) => ({
   hash: intent.hash, status: intent.status, observation: intent.observation, observedAt: intent.observedAt,
-  canRetry: Boolean(intent.signed && ["submitting", "uncertain", "submitted", "unknown"].includes(intent.status)),
+  canRetry: Boolean(intent.signed && ["submitting", "uncertain", "submitted", "unknown"].includes(intent.status) &&
+    (intent.ledgerEnd === null || slot < intent.ledgerEnd)),
   saleId: intent.evidence.saleId, receipt: intent.evidence.receipt, outputIndex: intent.evidence.output?.index,
 });
 
@@ -255,13 +262,13 @@ export async function retryTransaction(intent: Intent) {
   const chain = await getChain();
   const result = await confirmTransaction(chain, intent);
   const current = intentById(intent.id) ?? intent;
-  if (!result.canRetry || result.observation === "unavailable" || (current.ledgerEnd !== null && chain.slot >= current.ledgerEnd)) return result;
+  if (!result.canRetry || result.observation !== "missing" || (current.ledgerEnd !== null && chain.slot >= current.ledgerEnd)) return result;
   return deliver(chain, current);
 }
 
 async function deliver(chain: Chain, intent: Intent, signed?: string) {
   const lease = acquireSubmission(intent.id, signed);
-  if (!lease) return observationState(intentById(intent.id) ?? intent);
+  if (!lease) return observationState(intentById(intent.id) ?? intent, chain.slot);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const submitted = await Promise.race([chain.provider.submitTx(lease.signed), new Promise<never>((_, reject) => {
@@ -273,44 +280,48 @@ async function deliver(chain: Chain, intent: Intent, signed?: string) {
     finishSubmission(intent.id, lease.lease, "uncertain");
     const current = intentById(intent.id) ?? intent;
     const result = await confirmTransaction(chain, current);
-    if (result.observation === "missing" && !current.confirmedSlot && bodyRejected(error)) {
-      recordObservation(current, "rejected", "missing");
+    if (intent.status === "prepared" && result.status === "uncertain" && result.observation === "missing" && bodyRejected(error)) {
+      recordObservation(intentById(intent.id) ?? current, "rejected", "missing");
     }
   } finally {
     clearTimeout(timer);
   }
-  return observationState(intentById(intent.id) ?? intent);
+  return observationState(intentById(intent.id) ?? intent, chain.slot);
 }
 
 export async function confirmTransaction(chain: Chain, intent: Intent) {
+  intent = intentById(intent.id) ?? intent;
   if (chain.name !== intent.network) throw new HttpError(409, "Transaction belongs to a different network");
-  if (["prepared", "rejected", "expired"].includes(intent.status)) return observationState(intent);
-  function observed(status: Intent["status"], evidence: Observation, slot?: number) {
-    recordObservation(intent, status, evidence, slot);
-    return observationState(intentById(intent.id) ?? intent);
+  if (["prepared", "rejected", "expired"].includes(intent.status)) return observationState(intent, chain.slot);
+  function observed(status: Intent["status"], evidence: Observation, present = false) {
+    recordObservation(intent, status, evidence, undefined, present);
+    return observationState(intentById(intent.id) ?? intent, chain.slot);
   }
-  let outputs: UTxO[], detail: { valid_contract?: boolean; slot?: number; hash?: string };
+  let detail: { valid_contract?: boolean; slot?: number; hash?: string };
   try {
     detail = await chain.provider.get("txs/" + intent.hash);
-    if (detail?.valid_contract === false) return observed("rejected", "mismatch");
-    if (detail?.hash !== intent.hash) return observed("unknown", "unavailable");
-    outputs = await chain.provider.fetchUTxOs(intent.hash);
   } catch (error) {
     if (providerError(error).status !== 404) return observed(intent.status === "confirmed" ? "unknown" : intent.status, "unavailable");
     if (intent.confirmedSlot !== null || intent.status === "confirmed") return observed("unknown", "rolled-back");
+    if (intent.acceptedAt !== null) return observed("unknown", "missing");
     const safetySlots = chain.name === "preprod" ? 120 : 12;
     if (intent.ledgerEnd !== null && chain.slot >= intent.ledgerEnd + safetySlots) return observed("expired", "missing");
     return observed(intent.status, "missing");
   }
-  if (!outputs.length) return observed("unknown", "unavailable");
+  if (detail?.hash !== intent.hash) return observed("unknown", "unavailable");
+  if (detail.valid_contract === false) return observed("rejected", "mismatch", true);
+  let outputs: UTxO[];
+  try { outputs = await chain.provider.fetchUTxOs(intent.hash); }
+  catch { return observed("unknown", "unavailable", true); }
+  if (!outputs.length) return observed("unknown", "unavailable", true);
   const expected = intent.evidence.output;
   const actual = outputs.find((output) => output.input.outputIndex === expected?.index && output.output.address === expected?.address);
   if (!actual || !expected || (expected.unit && amount(actual, expected.unit) !== expected.quantity) ||
       amount(actual, "lovelace") !== expected.lovelace || (expected.datum && actual.output.plutusData !== expected.datum)) {
-    return observed("unknown", "mismatch");
+    return observed("unknown", "mismatch", true);
   }
   commitConfirmation(intent, Number(detail.slot ?? chain.slot), chain.slot, expected.index);
-  return observationState(intentById(intent.id) ?? intent);
+  return observationState(intentById(intent.id) ?? intent, chain.slot);
 }
 
 export async function reconcileCredits(chain: Chain | null, entries: Credit[]) {

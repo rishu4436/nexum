@@ -93,7 +93,9 @@ export async function walletPositions(chain: Chain | null, network: ChainName, a
     records.set(saleId + ":" + receipt, { launchId: saleId, receipt, buyer: address, lots, principal,
       txHash: intent.hash, contributionHash: intent.hash, status: "pending", observation: "pending" });
   }
-  const list = [...records.values()].slice(0, 30);
+  const all = [...records.values()];
+  const resolved = (position: Position) => position.status === "claimed" || position.status === "refunded";
+  const list = [...all.filter((position) => !resolved(position)), ...all.filter(resolved)].slice(0, 30);
   return Promise.all(list.map(async (known) => {
     if (!chain) return { ...known, observation: "unavailable" };
     const found = await recoverPosition(chain, known.launchId, known.receipt).catch(() => undefined);

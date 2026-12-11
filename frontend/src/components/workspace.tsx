@@ -5,7 +5,7 @@ import {
   Activity, ArrowRight, BookOpen, ChevronRight, CircleHelp, ExternalLink, Fingerprint,
   LockKeyhole, Menu, Radar, Rocket, Search, ShieldCheck, Sparkles, Wallet, X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { amountForLots, formatAda, formatUnits, launchId, quoteLaunch, type Launch } from "@/lib/domain";
 import { newDemo, readDemoLaunches } from "@/lib/demo";
@@ -26,7 +26,7 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   const openWallet = () => setWalletOpen(true);
 
   useEffect(() => {
-    const liveHandoff = page === "buy" && Boolean(id && launchId.safeParse(id).success);
+    const liveHandoff = ["buy", "passport", "launches"].includes(page) && launchId.safeParse(id).success;
     if (query.demo === "1" && !app.demo && page !== "embed" && !liveHandoff) app.enterDemo();
   }, [query.demo, app.demo, app.enterDemo, page, id]);
 
@@ -81,17 +81,23 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [installed, setInstalled] = useState(() => discoverWallets());
+  const active = useRef<AbortController | null>(null);
   useEffect(() => {
     const timer = window.setInterval(() => setInstalled(discoverWallets()), 500);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      active.current?.abort(new Error("Wallet connection cancelled."));
+    };
   }, []);
   async function connect(id: string) {
+    const attempt = new AbortController();
+    active.current = attempt;
     setBusy(id); setError("");
-    try { await app.connect(id); onClose(); }
+    try { await app.connect(id, attempt.signal); active.current = null; onClose(); }
     catch (cause) { setError(walletMessage(cause)); }
-    finally { setBusy(""); }
+    finally { active.current = null; setBusy(""); }
   }
-  return <Modal title={app.wallet ? "Connected wallet" : "Connect Cardano wallet"} onClose={onClose} suspended={busy === SOCIAL_WALLET}>
+  return <><Modal title={app.wallet ? "Connected wallet" : "Connect Cardano wallet"} onClose={onClose} suspended={busy === SOCIAL_WALLET}>
     <div className="stack"><ErrorNotice message={error} />
       {app.wallet ? <><div className="soft-panel stack"><strong>{app.wallet.label}</strong><span>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><span className="muted">Receive address</span><code className="break">{app.wallet.address}</code><button className="button secondary" onClick={() => navigator.clipboard?.writeText(app.wallet!.address).catch(() => setError("Copy the receive address shown above."))}>Copy receive address</button></div>
         {app.network === "preprod" && <p>Fund this address with Preprod test ADA for the contribution, deposit, network fee, and script collateral. <a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Open Cardano testnet faucet</a></p>}
@@ -106,7 +112,10 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
         <button className="button secondary" onClick={() => { app.enterDemo(); onClose(); }}>Open demo instead</button>
       </>}
     </div>
-  </Modal>;
+  </Modal>{busy === SOCIAL_WALLET && <div className="wallet-startup notice">
+    <span role="status">Waiting for NuFi…</span>
+    <button className="button secondary" onClick={() => active.current?.abort(new Error("Wallet connection cancelled."))}>Cancel wallet connection</button>
+  </div>}</>;
 }
 
 function SearchDialog({ onClose }: { onClose: () => void }) {
@@ -197,7 +206,7 @@ function Launches() {
 export function useLaunch(id: string | undefined, demoPreview = false, explicitLive = false) {
   const app = useApp();
   const demoSale = id?.startsWith("demo-") ? (app.demo ? app.launches : demoPreview ? readDemoLaunches(newDemo(Date.now())) : []).find((launch) => launch.id === id) : undefined;
-  const lookup = useData<Launch>((explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision, true);
+  const lookup = useData<Launch>((explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision, "refresh");
   return { launch: demoSale ?? lookup.data, error: lookup.error, loading: lookup.loading };
 }
 

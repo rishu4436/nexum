@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
-import { MeshWallet, YaciProvider } from "@meshsdk/core";
+import { MeshWallet, toMeshUtxo, YaciProvider } from "@meshsdk/core";
 import { ProtectedSale, readTeamVesting, resolveYaciNetwork, TeamVesting } from "nexum-off-chain";
 
 const origin = new URL(process.env.NEXUM_BROWSER_ORIGIN || "http://localhost:3000").origin;
@@ -10,11 +10,15 @@ const indexerUrl = process.env.YACI_INDEXER_URL || "http://localhost:8080/api/v1
 const adminUrl = process.env.YACI_ADMIN_URL || "http://localhost:10000";
 const provider = new YaciProvider(indexerUrl, adminUrl);
 
-async function request(path, body, cookie = "", expectStatus) {
+async function request(path, body, cookie = "", expectStatus, waitForRateLimit = true) {
   const headers = { ...(cookie && { Cookie: cookie }) };
   if (body !== undefined) Object.assign(headers, { Origin: origin, "Content-Type": "application/json" });
   const response = await fetch(`${origin}/api/${path}`, { method: body === undefined ? "GET" : "POST", headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(70_000) });
   const json = await response.json();
+  if (response.status === 429 && expectStatus !== 429 && waitForRateLimit) {
+    await wait(61_000);
+    return request(path, body, cookie, expectStatus, false);
+  }
   if (expectStatus) assert.equal(response.status, expectStatus, JSON.stringify(json));
   else assert.ok(response.ok, `${path}${body?.action ? " (" + body.action + ")" : ""}: ${response.status} ${json.error || JSON.stringify(json)}`);
   return { json, cookie: response.headers.get("set-cookie")?.split(";")[0] ?? "" };
@@ -55,6 +59,12 @@ async function execute(payer, input, cookie = "", { skipConfirmation = false, fu
   return skipConfirmation ? { hash: review.hash } : confirm(review.hash);
 }
 
+if (process.argv.includes("--crash-restart")) {
+  const { verifyAcceptanceCrash } = await import("./yaci-crash.mjs");
+  await verifyAcceptanceCrash({ origin, indexerUrl, provider, request, fund, confirm });
+  process.exit(0);
+}
+
 const { json: health } = await request("health");
 assert.deepEqual(health, { ok: true, network: "yaci", providerConfigured: true });
 if (process.argv.includes("--after-restart")) {
@@ -69,9 +79,7 @@ if (process.argv.includes("--after-restart")) {
 }
 await request("studio", undefined, "", 401);
 const founder = await fund();
-const buyer = await fund();
 const beneficiary = await fund();
-const resolver = await fund();
 const { json: challenge } = await request("auth/challenge", { address: founder.address, network: "yaci" });
 const signature = await founder.wallet.signData(challenge.message, founder.address);
 const { cookie } = await request("auth/verify", { id: challenge.id, ...signature });
@@ -92,6 +100,55 @@ async function initialize(name, withVesting, fixedTerms = terms) {
   return { project, mint, locked };
 }
 
+if (process.argv.includes("--long-vesting")) {
+  const { json: project } = await request("studio/projects", {
+    metadata: { name: "Long vesting fixture", symbol: "NEX", description: "Follow seventeen partial claims on Yaci." },
+    terms: { ...terms, supply: "2000000", closesAt: now + 900_000 },
+    vesting: { ...vesting, units: "1000000", endsAt: now + 720_000, recoveryAt: now + 900_000 },
+  }, cookie, 201);
+  const mint = await execute(founder, { action: "initialize", projectId: project.id }, cookie);
+  const lock = await execute(founder, { action: "vesting-lock", projectId: project.id }, cookie);
+  await request(`studio/${project.id}/publish`, {}, cookie);
+  let previousRef = lock.hash + "#" + lock.outputIndex;
+  let previousRemaining = 1_000_000n;
+  const claims = [];
+  for (let i = 0; i < 17; i++) {
+    const deadline = Date.now() + 25_000;
+    let position;
+    while (Date.now() < deadline) {
+      position = (await request("wallet/" + beneficiary.address)).json.vesting.find((row) => row.launchId === mint.saleId);
+      if (position?.currentRef === previousRef && BigInt(position.claimable ?? "0") > 0n) break;
+      await wait(900);
+    }
+    assert.equal(position?.currentRef, previousRef, "Portfolio must follow every authenticated continuation");
+    assert.ok(BigInt(position.claimable ?? "0") > 0n);
+    assert.ok(BigInt(position.claimable) < BigInt(position.remaining), "Each claim must leave a continuation");
+    const claim = await execute(beneficiary, { action: "vesting-claim", saleId: mint.saleId, vestingRef: position.currentRef });
+    const observed = (await request("wallet/" + beneficiary.address)).json.vesting.find((row) => row.launchId === mint.saleId);
+    assert.ok(observed.currentRef?.startsWith(claim.hash + "#"), "The continuation must come from the confirmed claim");
+    previousRef = observed.currentRef;
+    assert.ok(BigInt(observed.remaining) > 0n && BigInt(observed.remaining) < previousRemaining);
+    previousRemaining = BigInt(observed.remaining);
+    claims.push(previousRef);
+  }
+  if (process.env.NEXUM_VESTING_EVIDENCE) writeFileSync(process.env.NEXUM_VESTING_EVIDENCE, JSON.stringify({ launchId: mint.saleId, claims }, null, 2));
+  console.log("Verified 17 partial vesting claims on Yaci. The latest continuation is", previousRef);
+  process.exit(0);
+}
+
+const buyer = await fund();
+const resolver = await fund();
+const chain = await resolveYaciNetwork(provider);
+const { input: anchor } = toMeshUtxo((await founder.getUtxos())[0]);
+const legacy = new ProtectedSale({ version: 1, anchor, wallet: founder.wallet, network: chain, provider });
+const legacyId = `yaci-${anchor.txHash}-${anchor.outputIndex}`;
+const legacyMint = await legacy.initialize({ tokenName: "LEGACY", treasury: terms.treasury, supply: 1000n, lotTokens: 25n, lotLovelace: 2_000_000n, minLots: 2n, capLots: 10n,
+  opensAt: BigInt(terms.opensAt), closesAt: BigInt(terms.closesAt), stateDeposit: 4_000_000n, positionDeposit: 3_000_000n });
+await sendExternal(founder.wallet, legacyMint, "legacy v1 initialization");
+await expectIndexed(legacyMint.txHash);
+const { json: oldLaunch } = await request("launches/" + legacyId);
+assert.equal(oldLaunch.policyId, legacy.policyId);
+assert.equal(oldLaunch.address, legacy.address);
 const success = await initialize("Yaci Success", true);
 const failure = await initialize("Yaci Refund", true);
 const { json: campaign } = await request(`studio/${success.project.id}/campaigns`, { name: "Yaci widget", channel: "web", starts: now - 1000, ends: closes, points: 7 }, cookie, 201);
@@ -123,16 +180,20 @@ async function sendExternal(wallet, plan, label) {
   }
 }
 
-const chain = await resolveYaciNetwork(provider);
+async function expectIndexed(hash) {
+  for (let i = 0; i < 30; i++) {
+    if ((await provider.get("txs/" + hash).catch(() => null))?.hash === hash) return;
+    await wait(1250);
+  }
+  throw new Error("Yaci did not index " + hash);
+}
+
 const [, , failureAnchor, failureIndex] = failure.mint.saleId.split("-");
 const externalSale = new ProtectedSale({ version: 2, anchor: { txHash: failureAnchor, outputIndex: Number(failureIndex) },
   wallet: resolver.wallet, network: chain, provider });
 const outsideContribution = await externalSale.contribute(1n);
 await sendExternal(resolver.wallet, outsideContribution.tx, "external contribution");
-for (let i = 0; i < 25; i++) {
-  if ((await provider.get("txs/" + outsideContribution.tx.txHash).catch(() => null))?.hash === outsideContribution.tx.txHash) break;
-  await wait(1250);
-}
+await expectIndexed(outsideContribution.tx.txHash);
 const beforeLookup = (await request("wallet/" + resolver.address)).json.positions;
 assert.ok(!beforeLookup.some((row) => row.receipt === outsideContribution.receipt));
 const outside = await request("positions/" + outsideContribution.receipt + "?sale=" + failure.mint.saleId + "&tx=" + outsideContribution.tx.txHash);
@@ -152,6 +213,7 @@ const partial = await execute(beneficiary, { action: "vesting-claim", saleId: su
 const progressed = (await request("wallet/" + beneficiary.address)).json.vesting.find((row) => row.launchId === success.mint.saleId);
 assert.notEqual(progressed.currentRef, firstView.currentRef);
 assert.ok(BigInt(progressed.remaining) > 0n && BigInt(progressed.remaining) < 100n);
+const legacyContribution = await contribute(legacyId, "2");
 
 const closeDeadline = Date.now() + 190_000;
 while (Number((await provider.get("blocks/latest")).time) * 1000 < closes) {
@@ -162,14 +224,15 @@ const claimVesting = await execute(beneficiary, { action: "vesting-claim", saleI
 const recoverVesting = await execute(founder, { action: "vesting-recover", saleId: failure.mint.saleId });
 await execute(buyer, { action: "finalize", saleId: success.mint.saleId });
 await execute(buyer, { action: "finalize", saleId: failure.mint.saleId });
+const legacyFinalization = await execute(resolver, { action: "finalize", saleId: legacyId });
+const legacySettlement = await execute(resolver, { action: "settle", saleId: legacyId, receipt: legacyContribution.receipt });
+const { json: legacyPosition } = await request("positions/" + legacyContribution.receipt + "?sale=" + legacyId);
+assert.equal(legacyPosition.status, "claimed");
+assert.equal(legacyPosition.txHash, legacySettlement.hash);
 const settlement = await execute(resolver, { action: "settle", saleId: success.mint.saleId, receipt: contribution.receipt });
 const externalRefund = await externalSale.refund(low.receipt);
 await sendExternal(resolver.wallet, externalRefund, "external refund");
-for (let i = 0; i < 30; i++) {
-  const indexed = await provider.get("txs/" + externalRefund.txHash).catch(() => null);
-  if (indexed?.hash === externalRefund.txHash) break;
-  await wait(1250);
-}
+await expectIndexed(externalRefund.txHash);
 const { json: portfolio } = await request(`wallet/${buyer.address}`);
 assert.deepEqual(new Set(portfolio.positions.map((position) => position.status)), new Set(["claimed", "refunded"]));
 assert.equal(portfolio.positions.find((position) => position.status === "refunded").txHash, externalRefund.txHash);
@@ -178,7 +241,8 @@ assert.deepEqual(new Set((await request("wallet/" + beneficiary.address)).json.v
 
 const evidence = { launch: success.mint.saleId, mint: success.mint.hash, lock: success.locked.hash,
   partialVesting: partial.hash, vestingClaim: claimVesting.hash, vestingRecovery: recoverVesting.hash, settlement: settlement.hash,
-  externalRefund: externalRefund.txHash, campaign: campaign.id };
+  externalRefund: externalRefund.txHash, campaign: campaign.id, legacy: { launchId: legacyId, policyId: legacy.policyId, address: legacy.address,
+    mint: legacyMint.txHash, contribution: legacyContribution.hash, finalization: legacyFinalization.hash, settlement: legacySettlement.hash } };
 if (process.env.NEXUM_LIVE_FIXTURE) {
   const browserNow = Number((await provider.get("blocks/latest")).time) * 1000;
   const browserSale = await initialize("Yaci Browser Launch", false, { ...terms, opensAt: browserNow - 1000, closesAt: browserNow + 720_000 });

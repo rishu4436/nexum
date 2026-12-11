@@ -2,6 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Transaction, TxCBOR } from "@meshsdk/core-cst";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const chain = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("./chain", () => ({ getChain: async () => chain }));
 
 import { acquireSubmission, finishSubmission, intentById, migrateTransactions, pendingProjectIntents, saveIntent } from "./db";
-import { confirmTransaction, retryTransaction, submitTransaction } from "./transactions";
+import { bodyRejected, confirmTransaction, retryTransaction, submitTransaction } from "./transactions";
 import type { Chain } from "./chain";
 
 process.env.NEXUM_DATA_DIR = mkdtempSync(join(tmpdir(), "nexum-recovery-"));
@@ -61,12 +62,37 @@ describe("submissions with SQLite and a controlled provider", () => {
     expect(chain.provider.submitTx.mock.calls).toEqual([["84cafe"], ["84cafe"]]);
   });
 
-  it("releases a definitively invalid operation after checking its original hash", async () => {
+  it("recognizes a definitive first-submit rejection while a retry error cannot erase uncertain delivery", async () => {
     const intent = pending();
-    chain.provider.submitTx.mockRejectedValue({ status: 400, message: "MissingVKeyWitnesses" });
-    expect(await retryTransaction(intent)).toMatchObject({ status: "rejected" });
-    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toEqual([]);
-    expect(prepared(Date.now() + 1000, 500, intent.evidence.projectId).id).toBeTruthy();
+    const error = { status: 400, message: "MissingVKeyWitnesses" };
+    expect(bodyRejected(error)).toBe(true);
+    chain.provider.submitTx.mockRejectedValue(error);
+    expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain" });
+    expect(intentById(intent.id)?.signed).toBe("84cafe");
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toHaveLength(1);
+  });
+
+  it("preserves long contradictory errors and a hash indexed ahead of its outputs past the ledger margin", async () => {
+    const intent = pending();
+    const long = { status: 400, response: { status: 400, data: { error: "MissingVKeyWitnesses " + "p".repeat(4500), cause: "BadInputsUTxO" } } };
+    expect(bodyRejected(long)).toBe(false);
+    expect(bodyRejected({ ...long, response: { ...long.response, status: 503 } })).toBe(false);
+    chain.provider.submitTx.mockRejectedValueOnce(long).mockRejectedValueOnce({ status: 422, error: "FeeTooSmall" });
+    expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain" });
+    expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain" });
+    chain.slot = 600;
+    chain.provider.get.mockResolvedValue({ hash: intent.hash, valid_contract: true });
+    chain.provider.fetchUTxOs.mockRejectedValue({ status_code: 404 });
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "unknown", observation: "unavailable" });
+    chain.provider.get.mockRejectedValue({ status: 503, response: { status: 404 } });
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "unknown", observation: "unavailable" });
+    chain.provider.get.mockRejectedValue({ status_code: 404 });
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "unknown", observation: "missing", canRetry: false });
+    expect(intentById(intent.id)).toMatchObject({ signed: "84cafe", acceptedAt: expect.any(Number) });
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toHaveLength(1);
+    index(intent.hash);
+    expect(await retryTransaction(intent)).toMatchObject({ status: "confirmed", observation: "indexed" });
+    expect(chain.provider.submitTx).toHaveBeenCalledTimes(2);
   });
 
   it("retains a possibly accepted hash when a spent input causes cascading validation errors", async () => {
@@ -181,5 +207,22 @@ it("migrates an alpha.2 database in place without losing projects, sessions, cre
     phase: "uncertain", ledger_end: null, unsigned: "old-body",
   });
   for (const table of ["projects", "sessions", "campaigns", "credits"]) expect(db.prepare("SELECT COUNT(*) AS total FROM " + table).get()).toMatchObject({ total: 1 });
+  db.close();
+});
+
+it("recovers finite validity slots from legacy reviewed bytes without changing the body", () => {
+  const signedShape = "84a50081825820" + "aa".repeat(32) + "0001800200031901900801a0f5f6";
+  const transaction = Transaction.fromCbor(TxCBOR(signedShape));
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE transactions (
+    id TEXT PRIMARY KEY, txhash TEXT UNIQUE NOT NULL, network TEXT NOT NULL, owner TEXT NOT NULL, action TEXT NOT NULL, unsigned TEXT NOT NULL,
+    evidence TEXT NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL
+  )`);
+  db.prepare("INSERT INTO transactions VALUES ('legacy', ?, 'yaci', 'owner', 'initialize', ?, '{}', 20, 'submitting')")
+    .run(transaction.getId(), signedShape);
+  migrateTransactions(db);
+  expect(db.prepare("SELECT ledger_start, ledger_end, unsigned, phase FROM transactions").get()).toMatchObject({
+    ledger_start: 1, ledger_end: 400, unsigned: signedShape, phase: "uncertain",
+  });
   db.close();
 });

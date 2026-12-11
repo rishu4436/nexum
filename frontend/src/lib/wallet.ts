@@ -58,6 +58,7 @@ export function normalizePaymentAddress(value: string) {
 }
 
 let socialSdk: Promise<typeof import("@nufi/dapp-client-core").default> | undefined;
+let socialAttempt = 0;
 
 async function loadSocialWallet() {
   socialSdk ??= Promise.all([import("@nufi/dapp-client-core"), import("@nufi/dapp-client-cardano")]).then(([{ default: sdk }, { initNufiDappCardanoSdk }]) => {
@@ -68,13 +69,14 @@ async function loadSocialWallet() {
   return socialSdk;
 }
 
-export async function walletEntry(id: string, network: ChainName, socialEnabled: boolean, restore = false) {
+export async function walletEntry(id: string, network: ChainName, socialEnabled: boolean, restore = false, signal?: AbortSignal) {
   if (id === SOCIAL_WALLET) {
     if (network !== "preprod" || !socialEnabled) throw new Error("NuFi Google onboarding is unavailable on this network");
     if (restore) return;
     await loadSocialWallet();
   }
   for (let attempt = 0; attempt < 12; attempt++) {
+    signal?.throwIfAborted();
     const entry = installedWallets()[id];
     if (entry && typeof entry.enable === "function") {
       if (restore && (typeof entry.isEnabled !== "function" || !await entry.isEnabled())) return;
@@ -83,6 +85,39 @@ export async function walletEntry(id: string, network: ChainName, socialEnabled:
     await new Promise((done) => setTimeout(done, 150));
   }
   if (!restore) throw new Error("The wallet provider is unavailable. Unlock it and try again.");
+}
+
+export async function connectSocialWallet(network: ChainName, enabled: boolean, cancelled?: AbortSignal) {
+  const attempt = ++socialAttempt;
+  const timeout = new AbortController();
+  const signal = cancelled ? AbortSignal.any([cancelled, timeout.signal]) : timeout.signal;
+  signal.throwIfAborted();
+  const hideCancelledWidget = () => {
+    void socialSdk?.then((sdk) => sdk.getWidgetApi()).then((widget) => {
+      if (signal.aborted && attempt === socialAttempt) widget.hideWidget();
+    }).catch(() => {});
+  };
+  const timer = setTimeout(() => timeout.abort(new Error("NuFi took too long to respond. Try connecting again.")), 60_000);
+  const abort = Promise.withResolvers<never>();
+  const onAbort = () => {
+    abort.reject(signal.reason);
+    hideCancelledWidget();
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  const opening = (async () => {
+    const entry = await walletEntry(SOCIAL_WALLET, network, enabled, false, signal);
+    signal.throwIfAborted();
+    if (!entry) throw new Error("NuFi wallet is unavailable");
+    const connected = await connectWallet(SOCIAL_WALLET, network, entry);
+    signal.throwIfAborted();
+    return connected;
+  })().finally(() => { if (signal.aborted) hideCancelledWidget(); });
+  try {
+    return await Promise.race([opening, abort.promise]);
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
+  }
 }
 
 export async function releaseSocialWallet() {

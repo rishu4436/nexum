@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { connectWallet, discoverWallets, normalizePaymentAddress, textHex, walletEntry, type BrowserWallet } from "./wallet";
+import { connectSocialWallet, connectWallet, discoverWallets, normalizePaymentAddress, textHex, walletEntry, type BrowserWallet } from "./wallet";
+
+const widget = vi.hoisted(() => ({ hideWidget: vi.fn() }));
+vi.mock("@nufi/dapp-client-core", () => ({ default: { init: vi.fn(), getWidgetApi: async () => widget } }));
+vi.mock("@nufi/dapp-client-cardano", () => ({ initNufiDappCardanoSdk: vi.fn() }));
 
 const enterprise = "60" + "12".repeat(28);
 const another = "60" + "34".repeat(28);
@@ -56,5 +60,40 @@ describe("shared wallet boundary", () => {
     const limited = await connectWallet("limited", "preprod", entry({ ...api, signData: undefined as unknown as BrowserWallet["signData"] }));
     expect(limited.capabilities.signData).toBe(false);
     await expect(limited.signData("challenge")).rejects.toThrow(/does not support/);
+  });
+});
+
+describe("NuFi startup lifecycle", () => {
+  it("times out an unresolved provider, ignores a cancelled late result, and reconnects", async () => {
+    vi.useFakeTimers();
+    const stalled = Promise.withResolvers<BrowserWallet>();
+    const late = Promise.withResolvers<BrowserWallet>();
+    const api = stub();
+    const started = Promise.withResolvers<void>();
+    const enable = vi.fn().mockImplementationOnce(() => stalled.promise).mockImplementationOnce(() => {
+      started.resolve();
+      return late.promise;
+    }).mockResolvedValue(api);
+    vi.stubGlobal("window", { cardano: { nufiSSO: { enable } } });
+    try {
+      const timed = expect(connectSocialWallet("preprod", true)).rejects.toThrow(/too long/);
+      await vi.advanceTimersByTimeAsync(60_001);
+      await timed;
+      const cancel = new AbortController();
+      const cancelled = expect(connectSocialWallet("preprod", true, cancel.signal)).rejects.toThrow(/cancelled/);
+      await started.promise;
+      cancel.abort(new Error("Wallet connection cancelled."));
+      await cancelled;
+      await expect(connectSocialWallet("preprod", true)).resolves.toMatchObject({ id: "nufiSSO", addressHex: enterprise });
+      const hidden = widget.hideWidget.mock.calls.length;
+      late.resolve(stub());
+      stalled.resolve(stub());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(widget.hideWidget).toHaveBeenCalledTimes(hidden);
+      expect(enable).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 });

@@ -14,12 +14,27 @@ type TransactionIO = {
 const txId = /^[0-9a-f]{64}$/;
 const sameRef = (a: OutRef, b: OutRef) => a.txHash === b.txHash && a.outputIndex === b.outputIndex;
 
-export async function indexedSpend(chain: Chain, output: UTxO, unit: string) {
+export function spendLookup(chain: Chain, address: string, unit: string) {
+  let outputs: Promise<UTxO[]> | undefined;
+  let history: Promise<string[]> | undefined;
+  const transactions = new Map<string, Promise<TransactionIO>>();
+  return {
+    outputs: () => outputs ??= chain.provider.fetchAddressUTxOs(address, unit),
+    history: () => history ??= recentTransactions(chain, address, unit),
+    transaction(hash: string) {
+      const lookup = transactions.get(hash) ?? chain.provider.get("txs/" + hash + "/utxos") as Promise<TransactionIO>;
+      transactions.set(hash, lookup);
+      return lookup;
+    },
+  };
+}
+
+export async function indexedSpend(chain: Chain, output: UTxO, unit: string, reads = spendLookup(chain, output.output.address, unit)) {
   const { provider } = chain;
   const { txHash, outputIndex } = output.input;
   const [original, current] = await Promise.all([
-    provider.get("txs/" + txHash + "/utxos") as Promise<TransactionIO>,
-    provider.fetchAddressUTxOs(output.output.address, unit),
+    reads.transaction(txHash),
+    reads.outputs(),
   ]);
   const row = original?.outputs?.find((item) => Number(item.output_index) === outputIndex);
   if (!row) return { state: "unavailable" as const };
@@ -27,10 +42,10 @@ export async function indexedSpend(chain: Chain, output: UTxO, unit: string) {
   const available = current.find((candidate) => sameRef(candidate.input, output.input));
   if (available) return reference ? { state: "unavailable" as const } : { state: "unspent" as const, output: available };
   const candidates = reference && txId.test(reference) ? [reference] :
-    await recentTransactions(chain, output.output.address, unit);
+    await reads.history();
   for (let offset = 0; offset < candidates.length; offset += 6) {
     const matches = await Promise.allSettled(candidates.slice(offset, offset + 6).map(async (hash) => {
-      const transaction: TransactionIO = await provider.get("txs/" + hash + "/utxos");
+      const transaction = await reads.transaction(hash);
       return transaction.inputs?.some((input) => !input.collateral && !input.reference &&
         input.tx_hash === txHash && Number(input.output_index) === outputIndex) ? hash : undefined;
     }));

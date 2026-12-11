@@ -3,9 +3,9 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, WalletIdentityError, type WalletSession } from "@/lib/wallet";
+import { connectSocialWallet, connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, WalletIdentityError, type WalletSession } from "@/lib/wallet";
 import { newDemo, readDemoLaunches, type DemoState } from "@/lib/demo";
-import type { ChainName, Launch } from "@/lib/domain";
+import { launchId, type ChainName, type Launch } from "@/lib/domain";
 
 export async function api<T>(path: string, input?: unknown): Promise<T> {
   const response = await fetch(`/api/${path}`, input === undefined ? { cache: "no-store" } : {
@@ -16,19 +16,22 @@ export async function api<T>(path: string, input?: unknown): Promise<T> {
   return data as T;
 }
 
-export function useData<T>(path: string | null, revision = 0, retainDuringRefresh = false) {
+export function useData<T>(path: string | null, revision = 0, retention?: "refresh" | "refresh-and-error") {
   const [record, setRecord] = useState<{ path: string | null; revision: number; data: T | null; error: string } | null>(null);
   useEffect(() => {
     let active = true;
     if (path) api<T>(path).then((data) => {
       if (active) setRecord({ path, revision, data, error: "" });
     }, (error: Error) => {
-      if (active) setRecord({ path, revision, data: null, error: error.message });
+      if (active) setRecord((previous) => ({
+        path, revision, error: error.message,
+        data: retention === "refresh-and-error" && path === previous?.path ? previous.data : null,
+      }));
     });
     return () => { active = false; };
-  }, [path, revision]);
+  }, [path, revision, retention]);
   const current = record?.path === path && record.revision === revision ? record : null;
-  const previous = retainDuringRefresh && record?.path === path ? record.data : null;
+  const previous = retention && record?.path === path ? record.data : null;
   return { data: current ? current.data : previous, error: current?.error ?? "", loading: Boolean(path && !current) };
 }
 
@@ -48,7 +51,7 @@ interface AppState {
   catalogError: string;
   wallet: WalletSession | null;
   walletNotice: string;
-  connect: (id: string) => Promise<void>;
+  connect: (id: string, signal?: AbortSignal) => Promise<void>;
   disconnect: () => Promise<void>;
   refresh: () => void;
   revision: number;
@@ -68,8 +71,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const generation = useRef(0);
   const pathname = usePathname();
   const isolatedEmbed = pathname.startsWith("/embed/");
-  const liveCheckout = /^\/buy\/(?:preprod|yaci)-/.test(pathname);
-  const demo = isolatedEmbed || liveCheckout || liveTab ? null : storedDemo;
+  const [, view, id] = pathname.split("/");
+  const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
+  const demo = isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
   const { data: health, error: healthError } = useData<Health>("health");
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
@@ -86,9 +90,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isolatedEmbed) return;
-    if (liveCheckout) sessionStorage.setItem(LIVE_TAB_KEY, "1");
+    if (liveLaunch) sessionStorage.setItem(LIVE_TAB_KEY, "1");
     setLiveTab(sessionStorage.getItem(LIVE_TAB_KEY) === "1");
-  }, [liveCheckout, isolatedEmbed]);
+  }, [liveLaunch, isolatedEmbed]);
 
   const setDemo = useCallback((value: DemoState | null) => {
     setDemoState(value);
@@ -107,24 +111,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setWallet(null);
     localStorage.removeItem(WALLET_KEY);
     try { await api("auth/disconnect", {}); } catch { /* Local wallet access is released either way. */ }
-    if (previous?.id === SOCIAL_WALLET) await releaseSocialWallet().catch(() => {});
+    if (previous?.id === SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     refresh();
   }, [refresh]);
 
   const network = health?.network ?? catalog.data?.network ?? "preprod";
   const ready = Boolean(health);
   const nufiEnabled = Boolean(health?.nufiEnabled);
-  const bindWallet = useCallback(async (id: string, restore: boolean) => {
+  const bindWallet = useCallback(async (id: string, restore: boolean, signal?: AbortSignal) => {
     const ticket = ++generation.current;
-    const entry = await walletEntry(id, network, nufiEnabled, restore);
-    if (!entry) return;
-    const next = await connectWallet(id, network, entry);
+    const entry = id === SOCIAL_WALLET ? undefined : await walletEntry(id, network, nufiEnabled, restore, signal);
+    const next = id === SOCIAL_WALLET ? await connectSocialWallet(network, nufiEnabled, signal) : entry && await connectWallet(id, network, entry);
+    if (!next) return;
+    signal?.throwIfAborted();
     if (ticket !== generation.current) return;
     const previous = activeWallet.current;
     if (previous && (previous.address !== next.address || previous.id !== next.id || previous.network !== network)) {
       await api("auth/disconnect", {});
-      if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) await releaseSocialWallet();
+      if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     }
+    signal?.throwIfAborted();
     if (ticket !== generation.current) return;
     async function withActive<T>(action: () => Promise<T>) {
       if (activeWallet.current !== bound) throw new Error("The active wallet changed. Start a new review.");
@@ -153,9 +159,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     refresh();
   }, [network, nufiEnabled, refresh, disconnect]);
 
-  const connect = useCallback(async (id: string) => {
+  const connect = useCallback(async (id: string, signal?: AbortSignal) => {
     if (!ready) throw new Error("Wait for NEXUM to identify its network, then reconnect.");
-    await bindWallet(id, false);
+    await bindWallet(id, false, signal);
   }, [bindWallet, ready]);
 
   useEffect(() => {

@@ -64,6 +64,13 @@ JS
 
 wait_ready
 record "Production application, Yaci provider read, and external widget host ready"
+NEXUM_VESTING_EVIDENCE="$PWD/frontend/.nexum/yaci-vesting-evidence.json" npm --prefix frontend run test:yaci -- --long-vesting
+record "Production Portfolio followed 17 indexed partial vesting claims"
+kill -TERM "-$app"
+wait "$app" 2>/dev/null || true
+app=""
+start_app
+wait_ready
 npm --prefix frontend run test:yaci
 record "Yaci application transaction fixture passed"
 kill -TERM "-$app"
@@ -76,3 +83,8 @@ record "Production restart preserved buyer outcomes and public fixture"
 cp "$NEXUM_LIVE_FIXTURE" frontend/.nexum/yaci-evidence.json
 npm --prefix frontend run test:browser
 record "Browser journeys passed, including the local Yaci wallet bridge"
+kill -TERM "-$app"
+wait "$app" 2>/dev/null || true
+app=""
+NEXUM_CRASH_EVIDENCE="$PWD/frontend/.nexum/yaci-crash-evidence.json" npm --prefix frontend run test:yaci -- --crash-restart
+record "Production application recovered a provider-accepted transaction after SIGKILL"

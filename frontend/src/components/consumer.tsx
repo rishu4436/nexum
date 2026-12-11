@@ -53,7 +53,7 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
   const [tracked, setTracked] = useState("");
   const [error, setError] = useState("");
   const address = tracker ? tracked : app.wallet?.address;
-  const result = useData<WalletData>(address && !app.demo ? `wallet/${address}` : null, app.revision, true);
+  const result = useData<WalletData>(address && !app.demo ? `wallet/${address}` : null, app.revision, "refresh-and-error");
   const assets = app.demo ? { lovelace: app.demo.balance, ...app.demo.tokens } : result.data?.assets;
   const positions = app.demo?.positions ?? result.data?.positions ?? [];
   const refresh = app.refresh;
@@ -65,10 +65,10 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
   }, [address, pending, refresh]);
   const entries = Object.entries(assets ?? {}).filter(([, value]) => BigInt(value) !== 0n);
   return <><Heading title={tracker ? "Address tracker" : "Portfolio"} subtitle={tracker ? "Read balances for one public payment address." : "See balances, escrow positions, completed claims, and refunds."}>
-    <div className="row wrap"><Link href={tracker ? "/portfolio" : "/portfolio/tracker"} className="button secondary">{tracker ? "My portfolio" : "Track address"}</Link><Link href="/positions" className="button secondary">Find receipt</Link><Link href="/portfolio/earn" className="button secondary">Earn <ArrowRight size={15} /></Link></div></Heading>
+    <div className="row wrap">{address && !app.demo && <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh portfolio</button>}<Link href={tracker ? "/portfolio" : "/portfolio/tracker"} className="button secondary">{tracker ? "My portfolio" : "Track address"}</Link><Link href="/positions" className="button secondary">Find receipt</Link><Link href="/portfolio/earn" className="button secondary">Earn <ArrowRight size={15} /></Link></div></Heading>
     {tracker && <form className="panel tracker-form row" onSubmit={(event) => { event.preventDefault(); const parsed = paymentAddress.safeParse(input.trim()); if (!parsed.success) setError("Enter a testnet payment address"); else { setError(""); setTracked(parsed.data); } }}><input aria-label="Testnet payment address" value={input} onChange={(event) => setInput(event.target.value)} placeholder="addr_test1…" required /><button className="button primary">Look up</button></form>}
     <ErrorNotice message={error || result.error} />
-    {result.data?.availability === "unavailable" && <div className="notice" role="status">Some chain evidence is unavailable. Known positions are shown with their last observed state. <button className="button secondary" onClick={refresh}>Refresh chain data</button></div>}
+    {(result.error || result.data?.availability === "unavailable") && <div className="notice" role="status">Some chain evidence is unavailable. Known positions are shown with their last observed state. <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh chain data</button></div>}
     {!tracker && !app.demo && !address ? <Empty title="Connect to see your positions" description="Balances are read from your selected test network."><button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button><button className="button secondary" onClick={app.enterDemo}>Try demo</button></Empty> : <>
       <div className="three-grid portfolio-stats"><section className="panel stack"><small className="muted">{app.demo ? "Virtual ADA" : "ADA balance"}</small><strong>{assets ? formatAda(assets.lovelace ?? "0") : "—"}</strong></section><section className="panel stack"><small className="muted">Positions</small><strong>{result.loading ? "—" : positions.length}</strong></section><section className="panel stack"><small className="muted">Token units</small><strong>{result.loading ? "—" : Math.max(0, entries.filter(([unit]) => unit !== "lovelace").length)}</strong></section></div>
       <section className="section panel stack"><h2>Positions</h2>{positions.length ? positions.map((position) => {

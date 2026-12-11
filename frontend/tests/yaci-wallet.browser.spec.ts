@@ -159,6 +159,16 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     const frame = page.frameLocator('iframe[title="NEXUM protected sale checkout preview"]');
     await expect(frame.getByRole("heading", { name: "Yaci Browser Launch" })).toBeVisible({ timeout: 30_000 });
     await expect(frame.getByText("Local Yaci", { exact: true })).toBeVisible();
+    const [passport] = await Promise.all([context.waitForEvent("page"), frame.getByRole("link", { name: "Launch Passport" }).click()]);
+    await expect(passport.getByRole("heading", { name: "Yaci Browser Launch Passport" })).toBeVisible({ timeout: 30_000 });
+    await expect(passport.getByText("Demo mode", { exact: true })).toHaveCount(0);
+    await expect(passport.getByRole("banner").getByRole("button", { name: "Connected wallet" })).toBeVisible();
+    await passport.close();
+    const [directCheckout] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: "Open checkout on NEXUM" }).click()]);
+    await expect(directCheckout.getByRole("heading", { name: "Yaci Browser Launch" })).toBeVisible({ timeout: 30_000 });
+    await expect(directCheckout.getByText("Demo mode", { exact: true })).toHaveCount(0);
+    expect(new URL(directCheckout.url()).searchParams.get("campaign")).toBe(fixture.campaign);
+    await directCheckout.close();
     await frame.getByLabel("Whole lots").fill("2");
     await expect(frame.getByRole("link", { name: "Open checkout in this tab" })).toBeVisible();
     const [checkout] = await Promise.all([context.waitForEvent("page"), frame.getByRole("link", { name: "Review on NEXUM" }).click()]);
@@ -217,6 +227,20 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     expect(signatures).toBe(2);
     await claim.getByRole("button", { name: "Close" }).click();
     await expect(beneficiary.getByText("claimed", { exact: true })).toBeVisible();
+    const walletRead = "**/api/wallet/" + receive;
+    let failPortfolio = true;
+    await checkout.route(walletRead, (route) => failPortfolio
+      ? route.fulfill({ status: 503, json: { error: "Controlled Portfolio request outage" } })
+      : route.continue());
+    const refreshPortfolio = checkout.getByRole("button", { name: "Refresh chain data" });
+    await checkout.getByRole("button", { name: "Refresh portfolio" }).click();
+    await expect(checkout.getByRole("main").getByRole("alert")).toContainText("Controlled Portfolio request outage");
+    await expect(beneficiary.getByText("claimed", { exact: true })).toBeVisible();
+    failPortfolio = false;
+    await refreshPortfolio.click();
+    await expect(beneficiary.getByText("claimed", { exact: true })).toBeVisible();
+    await expect(checkout.getByText("Controlled Portfolio request outage")).toHaveCount(0);
+    await checkout.unroute(walletRead);
     await checkout.reload();
     await checkout.getByRole("button", { name: "Connected wallet" }).click();
     await checkout.getByRole("button", { name: "Disconnect wallet" }).click();

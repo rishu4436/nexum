@@ -9,7 +9,7 @@ import {
 } from "nexum-off-chain";
 
 import { chainName, formatAda, formatUnits, parseLaunchId, statusAt, type BeneficiaryVesting, type ChainName, type Launch, type PassportClaim } from "../domain";
-import { indexedSpend, spendRedeemer } from "./chain-evidence";
+import { indexedSpend, spendLookup, spendRedeemer } from "./chain-evidence";
 import { type Project, projectForLaunch } from "./db";
 import { HttpError } from "./http";
 
@@ -128,9 +128,10 @@ export async function publishedVesting(chain: Chain, project: Project, unit: str
   }
   let cursor = original;
   const unavailable = { original, datum, status: "unavailable" as const, current: undefined, resolutionHash: undefined };
+  const reads = spendLookup(chain, original.output.address, unit);
   try {
-    for (let hops = 0; hops < 16; hops++) {
-      const spend = await indexedSpend(chain, cursor, unit);
+    for (let hops = 0; hops <= 64; hops++) {
+      const spend = await indexedSpend(chain, cursor, unit, reads);
       if (spend.state === "unspent") return { ...unavailable, status: "active" as const, current: spend.output };
       if (spend.state !== "spent") return unavailable;
       const action = await spendRedeemer(chain, spend.hash, cursor.input);

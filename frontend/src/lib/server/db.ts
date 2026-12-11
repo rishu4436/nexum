@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { Transaction, TxCBOR } from "@meshsdk/core-cst";
 
 import type { ChainName, Position, ProjectDescription, SaleTerms, VestingTerms } from "../domain";
 
@@ -213,6 +214,7 @@ export interface Intent {
   ledgerEnd: number | null;
   signed: string | null;
   submittedAt: number | null;
+  acceptedAt: number | null;
   observation: Observation | null;
   observedAt: number | null;
   confirmedSlot: number | null;
@@ -220,7 +222,7 @@ export interface Intent {
 
 type IntentRow = Omit<Intent, "evidence"> & { evidence: string };
 const intentsSelect = `SELECT id, txhash as hash, network, owner, action, unsigned as cbor, evidence, expires, phase as status,
-  ledger_start as ledgerStart, ledger_end as ledgerEnd, signed, submitted_at as submittedAt, observation, observed_at as observedAt,
+  ledger_start as ledgerStart, ledger_end as ledgerEnd, signed, submitted_at as submittedAt, accepted_at as acceptedAt, observation, observed_at as observedAt,
   confirmed_slot as confirmedSlot FROM transactions`;
 
 // Extend the alpha.2 table in place. Its original CHECK constraint and rows remain readable.
@@ -229,7 +231,7 @@ export function migrateTransactions(database: DatabaseSync) {
   try {
     const columns = new Set(database.prepare("PRAGMA table_info(transactions)").all().map(({ name }) => name));
     for (const definition of ["phase TEXT", "ledger_start INTEGER", "ledger_end INTEGER", "signed TEXT", "submitted_at INTEGER",
-      "lease_until INTEGER", "lease_token TEXT", "operation_key TEXT", "observation TEXT", "observed_at INTEGER", "confirmed_slot INTEGER"]) {
+      "lease_until INTEGER", "lease_token TEXT", "operation_key TEXT", "observation TEXT", "observed_at INTEGER", "confirmed_slot INTEGER", "accepted_at INTEGER"]) {
       if (!columns.has(definition.split(" ")[0])) database.exec("ALTER TABLE transactions ADD COLUMN " + definition);
     }
     database.exec(`UPDATE transactions SET confirmed_slot = -1 WHERE phase IS NULL AND status = 'confirmed';
@@ -238,8 +240,18 @@ export function migrateTransactions(database: DatabaseSync) {
       CREATE UNIQUE INDEX IF NOT EXISTS tx_single_project_operation ON transactions(operation_key)
         WHERE operation_key IS NOT NULL AND phase IN ('prepared','submitting','uncertain','submitted','confirmed','unknown');
       CREATE INDEX IF NOT EXISTS tx_operation_lookup ON transactions(action, json_extract(evidence,'$.projectId'));
-      CREATE INDEX IF NOT EXISTS tx_receipt_lookup ON transactions(network, json_extract(evidence,'$.saleId'), json_extract(evidence,'$.receipt'));
-      COMMIT;`);
+      CREATE INDEX IF NOT EXISTS tx_receipt_lookup ON transactions(network, json_extract(evidence,'$.saleId'), json_extract(evidence,'$.receipt'));`);
+    if (!columns.has("accepted_at")) {
+      database.exec("UPDATE transactions SET accepted_at = COALESCE(observed_at, submitted_at, 0) WHERE phase IN ('submitted','confirmed') OR confirmed_slot IS NOT NULL");
+      const writeBounds = database.prepare("UPDATE transactions SET ledger_start = COALESCE(ledger_start, ?), ledger_end = COALESCE(ledger_end, ?) WHERE id = ?");
+      for (const row of database.prepare("SELECT id, txhash, unsigned FROM transactions WHERE ledger_end IS NULL").iterate()) {
+        try {
+          const tx = Transaction.fromCbor(TxCBOR(String(row.unsigned)));
+          if (tx.getId() === row.txhash) writeBounds.run(tx.body().validityStartInterval() ?? null, tx.body().ttl() ?? null, row.id);
+        } catch { /* Keep unreadable or unbounded historical transactions recoverable. */ }
+      }
+    }
+    database.exec("COMMIT");
   } catch (error) {
     database.exec("ROLLBACK");
     throw error;
@@ -293,26 +305,31 @@ export function acquireSubmission(id: string, signed?: string, now = Date.now(),
 
 export function finishSubmission(id: string, lease: string, status: "submitted" | "uncertain" | "rejected") {
   return db().prepare(`UPDATE transactions SET phase = ?, lease_until = NULL, lease_token = NULL,
-      signed = CASE WHEN ? = 'rejected' THEN NULL ELSE signed END
+      signed = CASE WHEN ? = 'rejected' THEN NULL ELSE signed END,
+      accepted_at = CASE WHEN ? = 'submitted' THEN COALESCE(accepted_at, ?) ELSE accepted_at END
     WHERE id = ? AND lease_token = ? AND phase = 'submitting'`)
-    .run(status, status, id, lease).changes === 1;
+    .run(status, status, status, Date.now(), id, lease).changes === 1;
 }
 
-export function recordObservation(intent: Intent, status: IntentStatus, observation: Observation, confirmedSlot?: number) {
+export function recordObservation(intent: Intent, status: IntentStatus, observation: Observation, confirmedSlot?: number, present = false) {
+  const now = Date.now();
   return db().prepare(`UPDATE transactions SET phase = ?, observation = ?, observed_at = ?, confirmed_slot = COALESCE(?, confirmed_slot),
+    accepted_at = CASE WHEN ? THEN COALESCE(accepted_at, ?) ELSE accepted_at END,
     signed = CASE WHEN ? IN ('expired','rejected') THEN NULL ELSE signed END,
     lease_until = CASE WHEN ? IN ('expired','confirmed','rejected') THEN NULL ELSE lease_until END,
     lease_token = CASE WHEN ? IN ('expired','confirmed','rejected') THEN NULL ELSE lease_token END
     WHERE id = ? AND (phase = ? OR ? = 'confirmed')
+      AND (? NOT IN ('expired','rejected') OR ? = 'mismatch' OR accepted_at IS NULL)
       AND (? NOT IN ('expired','rejected') OR lease_until IS NULL OR lease_until <= ?)`)
-    .run(status, observation, Date.now(), confirmedSlot ?? null, status, status, status, intent.id, intent.status, status, status, Date.now()).changes === 1;
+    .run(status, observation, now, confirmedSlot ?? null, Number(present), now, status, status, status,
+      intent.id, intent.status, status, status, observation, status, now).changes === 1;
 }
 
 export function commitConfirmation(intent: Intent, slot: number, tip: number, outputIndex: number) {
   const database = db();
   database.exec("BEGIN IMMEDIATE");
   try {
-    if (recordObservation(intent, "confirmed", "indexed", slot)) {
+    if (recordObservation(intent, "confirmed", "indexed", slot, true)) {
       const { projectId, saleId } = intent.evidence;
       if (intent.action === "initialize" && projectId && saleId) linkMint(projectId, saleId, intent.hash);
       if (intent.action === "vesting-lock" && projectId) linkVesting(projectId, intent.hash, outputIndex);

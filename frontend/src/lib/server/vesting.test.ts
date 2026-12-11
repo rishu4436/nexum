@@ -68,3 +68,38 @@ it("keeps identical locks distinct and reobserves the original after a rollback"
   view = "initial";
   expect(await publishedVesting(chain, project(first), unit)).toMatchObject({ status: "active", current: first, resolutionHash: undefined });
 });
+
+it("follows 17 authenticated partial claims through the history fallback before the final claim", async () => {
+  const outputs = Array.from({ length: 18 }, (_, hop) => {
+    const output = lock(hash(hop.toString(16).padStart(2, "0")), 0);
+    output.output.amount[1].quantity = String(100 - hop);
+    return output;
+  });
+  const [original] = outputs;
+  const current = outputs[17];
+  const finalClaim = hash("ee");
+  const refs = outputs.map(({ input }) => input.txHash);
+  let finalized = false;
+  vi.mocked(spendRedeemer).mockImplementation(async (_, hash) => ({
+    constructor: 0, validFrom: hash === finalClaim ? 2000 : 1000 + 10 * refs.indexOf(hash),
+  }));
+  const listOutputs = vi.fn(async () => finalized ? [] : [current]);
+  const provider = {
+    fetchUTxOs: async (id: string) => outputs.filter(({ input }) => input.txHash === id),
+    fetchAddressUTxOs: listOutputs,
+    get: async (path: string) => {
+      if (!path.startsWith("txs/")) return (finalized ? [finalClaim, ...refs] : refs).map((tx_hash) => ({ tx_hash }));
+      const [, id, endpoint] = path.split("/");
+      if (!endpoint) return { hash: id, valid_contract: true };
+      const previous = id === finalClaim ? current : outputs[refs.indexOf(id) - 1];
+      return { outputs: id === finalClaim ? [] : [{ output_index: 0 }],
+        inputs: previous ? [{ tx_hash: previous.input.txHash, output_index: 0 }] : [] };
+    },
+  } as unknown as Chain["provider"];
+  const chain: Chain = { name: "preprod", network: "preprod", provider, slot: 0, now: 1800 };
+  expect(await publishedVesting(chain, project(original), unit)).toMatchObject({ status: "active", current });
+  expect(listOutputs).toHaveBeenCalledTimes(1);
+  finalized = true;
+  expect(await publishedVesting(chain, project(original), unit)).toMatchObject({ status: "claimed", resolutionHash: finalClaim });
+  expect(listOutputs).toHaveBeenCalledTimes(2);
+});
