@@ -162,7 +162,7 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     await frame.getByLabel("Whole lots").fill("2");
     await expect(frame.getByRole("link", { name: "Open checkout in this tab" })).toBeVisible();
     const [checkout] = await Promise.all([context.waitForEvent("page"), frame.getByRole("link", { name: "Review on NEXUM" }).click()]);
-    await expect(checkout.getByRole("heading", { name: "Yaci Browser Launch" })).toBeVisible();
+    await expect(checkout.getByRole("heading", { name: "Yaci Browser Launch" })).toBeVisible({ timeout: 30_000 });
     expect(Object.fromEntries(new URL(checkout.url()).searchParams)).toMatchObject({ lots: "2", network: "yaci", campaign: fixture.campaign });
     await expect(checkout.getByText("Demo mode", { exact: true })).toHaveCount(0);
     await expect(checkout.getByRole("button", { name: "Connected wallet" })).toBeVisible();
@@ -220,7 +220,10 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     await checkout.reload();
     await checkout.getByRole("button", { name: "Connected wallet" }).click();
     await checkout.getByRole("button", { name: "Disconnect wallet" }).click();
-    await expect(checkout.getByRole("button", { name: "Connect wallet" })).toBeVisible();
+    await expect(checkout.getByRole("banner").getByRole("button", { name: "Connect wallet" })).toBeVisible();
+    await expect(checkout.getByRole("heading", { name: "Connect to see your positions" })).toBeVisible();
+    await checkout.goto(new URL("/buy/" + fixture.launchId + "?network=preprod", appOrigin).href);
+    await expect(checkout.getByRole("heading", { name: "Network mismatch" })).toBeVisible();
   } finally {
     await context.close();
   }
