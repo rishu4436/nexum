@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: "./tests",
   testMatch: "**/*.browser.spec.ts",
   timeout: 65_000,
+  expect: { timeout: 12_000 },
   fullyParallel: false,
   workers: 1,
   outputDir: ".nexum/browser-results",

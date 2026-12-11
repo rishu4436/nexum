@@ -54,10 +54,12 @@ interface AppState {
 
 const Context = createContext<AppState | null>(null);
 const DEMO_KEY = "nexum.demo.v1";
+const LIVE_TAB_KEY = "nexum.live-tab.v1";
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const [storedDemo, setDemoState] = useState<DemoState | null>(null);
+  const [liveTab, setLiveTab] = useState(false);
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [walletNotice, setWalletNotice] = useState("");
   const activeWallet = useRef<WalletSession | null>(null);
@@ -65,7 +67,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isolatedEmbed = pathname.startsWith("/embed/");
   const liveCheckout = /^\/buy\/(?:preprod|yaci)-/.test(pathname);
-  const demo = isolatedEmbed || liveCheckout ? null : storedDemo;
+  const demo = isolatedEmbed || liveCheckout || liveTab ? null : storedDemo;
   const { data: health } = useData<Health>("health");
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
@@ -80,9 +82,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch { localStorage.removeItem(DEMO_KEY); }
   }, []);
 
+  useEffect(() => {
+    if (isolatedEmbed) return;
+    if (liveCheckout) sessionStorage.setItem(LIVE_TAB_KEY, "1");
+    setLiveTab(sessionStorage.getItem(LIVE_TAB_KEY) === "1");
+  }, [liveCheckout, isolatedEmbed]);
+
   const setDemo = useCallback((value: DemoState | null) => {
     setDemoState(value);
-    if (value) localStorage.setItem(DEMO_KEY, JSON.stringify(value));
+    if (value) {
+      sessionStorage.removeItem(LIVE_TAB_KEY);
+      setLiveTab(false);
+      localStorage.setItem(DEMO_KEY, JSON.stringify(value));
+    }
     else localStorage.removeItem(DEMO_KEY);
   }, []);
 
