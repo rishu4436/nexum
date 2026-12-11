@@ -53,7 +53,7 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
   const [tracked, setTracked] = useState("");
   const [error, setError] = useState("");
   const address = tracker ? tracked : app.wallet?.address;
-  const result = useData<WalletData>(address && !app.demo ? `wallet/${address}` : null, app.revision);
+  const result = useData<WalletData>(address && !app.demo ? `wallet/${address}` : null, app.revision, true);
   const assets = app.demo ? { lovelace: app.demo.balance, ...app.demo.tokens } : result.data?.assets;
   const positions = app.demo?.positions ?? result.data?.positions ?? [];
   const refresh = app.refresh;

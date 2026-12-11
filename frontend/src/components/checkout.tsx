@@ -13,8 +13,8 @@ import { ErrorNotice, Explorer, Modal, Status } from "./ui";
 type Action = "initialize" | "contribute" | "settle" | "refund" | "finalize" | "recover-inventory" | "vesting-lock" | "vesting-claim" | "vesting-recover";
 type Request = { action: Action; saleId?: string; projectId?: string; lots?: string; stateTx?: string; receipt?: string; campaign?: string; vestingRef?: string };
 
-export function TransactionAction({ label, request, onConnect, onConfirmed, variant = "primary" }: {
-  label: string; request: Request; onConnect: () => void; onConfirmed?: () => void; variant?: "primary" | "secondary";
+export function TransactionAction({ label, request, onConnect, variant = "primary" }: {
+  label: string; request: Request; onConnect: () => void; variant?: "primary" | "secondary";
 }) {
   const app = useApp();
   const [review, setReview] = useState<PreparedTransaction | null>(null);
@@ -63,7 +63,6 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
     } catch (cause) { setError(walletMessage(cause)); setStep("idle"); }
   }
 
-  const refresh = app.refresh;
   useEffect(() => {
     if (step !== "submitted" || !review) return;
     let active = true;
@@ -72,7 +71,7 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
         const result = await api<TransactionObservation>(`transactions/${review.hash}`);
         if (!active) return;
         setStatus(result);
-        if (result.status === "confirmed") { setStep("confirmed"); refresh(); onConfirmed?.(); }
+        if (result.status === "confirmed") setStep("confirmed");
         if (["rejected", "expired"].includes(result.status)) setStep("failed");
         if (result.status === "prepared") setStep("idle");
       } catch { /* The hash remains available while the indexer catches up. */ }
@@ -80,13 +79,13 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
     const timer = window.setInterval(look, 4000);
     void look();
     return () => { active = false; window.clearInterval(timer); };
-  }, [step, review, refresh, onConfirmed]);
+  }, [step, review]);
 
   function close() {
     if (step === "signing") return;
-    if (step === "submitted") {
+    if (step === "submitted" || step === "confirmed" || step === "failed") {
       if (review) window.localStorage.setItem("nexum.lastTx", review.hash);
-      refresh();
+      app.refresh();
     }
     if (step === "idle" && review) void api("transactions/cancel", { id: review.id }).catch(() => {});
     setReview(null);

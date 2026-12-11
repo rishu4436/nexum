@@ -97,11 +97,12 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
         {app.network === "preprod" && <p>Fund this address with Preprod test ADA for the contribution, deposit, network fee, and script collateral. <a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Open Cardano testnet faucet</a></p>}
         {app.wallet.id === SOCIAL_WALLET && <p className="small">Disconnect ends your NEXUM session and asks NuFi to sign out of the embedded wallet.</p>}
         <button className="button secondary" onClick={async () => { await app.disconnect(); onClose(); }}>Disconnect wallet</button></> : <>
+        {!app.health && (app.healthError ? <ErrorNotice message="NEXUM could not identify its network. Reload this page to try again." /> : <p role="status" className="small muted">Identifying the NEXUM network…</p>)}
         <button className="button primary full" disabled={Boolean(busy) || !app.health?.nufiEnabled} onClick={() => connect(SOCIAL_WALLET)}>Continue with Google <ChevronRight size={16} /></button>
-        {!app.health?.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "NuFi Google onboarding requires a configured Preprod provider."}</p>}
+        {app.health && !app.health.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "NuFi Google onboarding requires a configured Preprod provider."}</p>}
         <h3>Connect an existing Cardano wallet</h3>
-        <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>
-        {installed.length ? installed.map(({ id, name }) => <button key={id} disabled={Boolean(busy)} className="button secondary full" onClick={() => connect(id)}><Wallet size={16} /> {busy === id ? "Waiting for wallet…" : name}<ChevronRight size={16} /></button>) : <div className="notice"><CircleHelp size={16} /> No CIP-30 extension detected in this browser. Unlock Eternl, Lace, or another compatible extension and keep this dialog open.</div>}
+        {app.health && <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>}
+        {installed.length ? installed.map(({ id, name }) => <button key={id} disabled={Boolean(busy) || !app.health} className="button secondary full" onClick={() => connect(id)}><Wallet size={16} /> {busy === id ? "Waiting for wallet…" : name}<ChevronRight size={16} /></button>) : <div className="notice"><CircleHelp size={16} /> No CIP-30 extension detected in this browser. Unlock Eternl, Lace, or another compatible extension and keep this dialog open.</div>}
         <button className="button secondary" onClick={() => { app.enterDemo(); onClose(); }}>Open demo instead</button>
       </>}
     </div>
@@ -196,7 +197,7 @@ function Launches() {
 export function useLaunch(id: string | undefined, demoPreview = false, explicitLive = false) {
   const app = useApp();
   const demoSale = id?.startsWith("demo-") ? (app.demo ? app.launches : demoPreview ? readDemoLaunches(newDemo(Date.now())) : []).find((launch) => launch.id === id) : undefined;
-  const lookup = useData<Launch>((explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision);
+  const lookup = useData<Launch>((explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision, true);
   return { launch: demoSale ?? lookup.data, error: lookup.error, loading: lookup.loading };
 }
 

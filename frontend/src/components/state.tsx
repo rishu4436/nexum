@@ -16,7 +16,7 @@ export async function api<T>(path: string, input?: unknown): Promise<T> {
   return data as T;
 }
 
-export function useData<T>(path: string | null, revision = 0) {
+export function useData<T>(path: string | null, revision = 0, retainDuringRefresh = false) {
   const [record, setRecord] = useState<{ path: string | null; revision: number; data: T | null; error: string } | null>(null);
   useEffect(() => {
     let active = true;
@@ -28,7 +28,8 @@ export function useData<T>(path: string | null, revision = 0) {
     return () => { active = false; };
   }, [path, revision]);
   const current = record?.path === path && record.revision === revision ? record : null;
-  return { data: current?.data ?? null, error: current?.error ?? "", loading: Boolean(path && !current) };
+  const previous = retainDuringRefresh && record?.path === path ? record.data : null;
+  return { data: current ? current.data : previous, error: current?.error ?? "", loading: Boolean(path && !current) };
 }
 
 interface Health { network: ChainName; providerConfigured: boolean; nufiEnabled?: boolean }
@@ -36,6 +37,7 @@ interface LaunchCatalog { launches: Launch[]; availability: string; network: Cha
 
 interface AppState {
   health: Health | null;
+  healthError: string;
   network: ChainName;
   demo: DemoState | null;
   setDemo: (demo: DemoState | null) => void;
@@ -68,7 +70,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isolatedEmbed = pathname.startsWith("/embed/");
   const liveCheckout = /^\/buy\/(?:preprod|yaci)-/.test(pathname);
   const demo = isolatedEmbed || liveCheckout || liveTab ? null : storedDemo;
-  const { data: health } = useData<Health>("health");
+  const { data: health, error: healthError } = useData<Health>("health");
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -195,10 +197,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppState>(() => ({
     wallet: demo || isolatedEmbed || wallet?.network !== network ? null : wallet, walletNotice, connect, disconnect, demo, setDemo, enterDemo: () => setDemo(newDemo(Date.now())),
-    health, network, refresh, revision,
+    health, healthError, network, refresh, revision,
     launches: demo ? readDemoLaunches(demo) : catalog.data?.launches ?? [], availability: catalog.data?.availability ?? "unknown",
     loading: catalog.loading, catalogError: catalog.error,
-  }), [wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, catalog.data, catalog.loading, catalog.error, refresh, revision]);
+  }), [wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

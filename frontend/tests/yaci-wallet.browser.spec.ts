@@ -105,13 +105,25 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
       } };
     }, appOrigin.origin);
     const page = await context.newPage();
+    const healthGate = Promise.withResolvers<void>();
+    await page.route("**/api/health", async (route) => {
+      await healthGate.promise;
+      await route.continue();
+    }, { times: 1 });
     await page.goto(appOrigin.href);
     await page.getByRole("button", { name: "Connect wallet" }).click();
     const connectDialog = page.getByRole("dialog", { name: "Connect Cardano wallet" });
-    await connectDialog.getByRole("button", { name: "Local Yaci test bridge" }).click();
+    const externalWallet = connectDialog.getByRole("button", { name: "Local Yaci test bridge" });
+    try {
+      await expect(connectDialog.getByRole("status")).toContainText("Identifying the NEXUM network");
+      await expect(externalWallet).toBeDisabled();
+    } finally {
+      healthGate.resolve();
+    }
+    await externalWallet.click();
     await expect(connectDialog.getByRole("alert")).toContainText("connection refused");
     denyEnable = false;
-    await connectDialog.getByRole("button", { name: "Local Yaci test bridge" }).click();
+    await externalWallet.click();
     await expect(page.getByRole("button", { name: "Connected wallet" })).toBeVisible();
 
     await page.goto(new URL("/studio", appOrigin).href);
@@ -150,11 +162,12 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     denyTransaction = false;
     changed = true;
     const signButton = review.getByRole("button", { name: "Open wallet to sign" });
-    if (await signButton.isEnabled()) await signButton.click();
+    await signButton.dispatchEvent("click");
     await expect(review.getByRole("alert")).toContainText(/account changed|active wallet changed/i);
     expect(signatures).toBe(0);
     changed = false;
     await review.getByRole("button", { name: "Close" }).click();
+    await expect(review).toHaveCount(0);
     if (!await checkout.getByRole("button", { name: "Connected wallet" }).isVisible()) {
       await checkout.getByRole("button", { name: "Connect wallet" }).click();
       await checkout.getByRole("button", { name: "Local Yaci test bridge" }).click();
@@ -175,6 +188,8 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     await claim.getByRole("button", { name: "Open wallet to sign" }).click();
     await expect(claim.getByText("confirmed", { exact: true })).toBeVisible({ timeout: 45_000 });
     expect(signatures).toBe(2);
+    await claim.getByRole("button", { name: "Close" }).click();
+    await expect(beneficiary.getByText("claimed", { exact: true })).toBeVisible();
     await checkout.reload();
     await checkout.getByRole("button", { name: "Connected wallet" }).click();
     await checkout.getByRole("button", { name: "Disconnect wallet" }).click();
