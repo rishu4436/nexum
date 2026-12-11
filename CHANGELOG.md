@@ -4,6 +4,7 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Separate hosted Demo and Live sites. Demo stays in simulation, and the Live preview ignores Demo state and disables signing until Preprod setup is ready.
 - Preserve signed submission evidence through contradictory provider errors, delayed transaction outputs, and restarts after provider acceptance. Recover finite ledger bounds from verified legacy transaction bytes.
 - Keep unresolved positions visible ahead of resolved history and retain the last Portfolio view during a failed request. Verify seventeen consecutive partial vesting claims.
 - Bound and cancel NuFi startup, discard late connection responses, and preserve Live context in fresh widget Checkout and Passport tabs.

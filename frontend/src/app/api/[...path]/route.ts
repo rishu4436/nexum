@@ -4,6 +4,7 @@ import { checkSignature, Ed25519PublicKey, getPublicKeyFromCoseKey } from "@mesh
 import { z } from "zod";
 
 import { assetId, chainName, description, hash, launchId, paymentAddress, positive, quoteLaunch, saleTerms, vestingTerms, type Launch } from "@/lib/domain";
+import { hostSettings } from "@/lib/host";
 import { beneficiaryVesting, configuredNetwork, getChain, providerConfigured, readLaunch, saleAt } from "@/lib/server/chain";
 import {
   beneficiaryProjects, challenge, closeSession, consumeChallenge, createCampaign, createProject, creditsForBuyer, creditsForProject, discardReview,
@@ -22,17 +23,23 @@ type Context = { params: Promise<{ path: string[] }> };
 export async function GET(request: NextRequest, context: Context) {
   try {
     const [route, id, section] = (await context.params).path;
+    const host = hostSettings();
     const network = configuredNetwork();
+    if (host.mode === "demo") {
+      if (route === "health") return json({ ok: true, network: "demo", providerConfigured: false, transactionsEnabled: false });
+      throw new HttpError(403, "The Demo site uses simulated data.");
+    }
     if (route === "health") return json({ ok: true, network, providerConfigured: providerConfigured(),
-      ...(network === "preprod" && providerConfigured() && process.env.NEXUM_NUFI_PREPROD === "true" ? { nufiEnabled: true } : {}) });
+      ...(host.mode === "live" ? { transactionsEnabled: !host.readOnly } : {}),
+      ...(!host.readOnly && network === "preprod" && providerConfigured() && process.env.NEXUM_NUFI_PREPROD === "true" ? { nufiEnabled: true } : {}) });
     if (route === "ready") {
       rateLimit(request, "chain-readiness", 30);
       const chain = await getChain();
       return json({ ok: true, network: chain.name, observedAt: chain.now });
     }
     if (route === "launches" && !id) {
-      const projects = publishedProjects(network);
       if (!providerConfigured()) return json({ network, launches: [], availability: "unconfigured" });
+      const projects = publishedProjects(network);
       if (!projects.length) return json({ network, launches: [], availability: "configured" });
       const chain = await getChain();
       const found = await Promise.allSettled(projects.map((project) => readLaunch(chain, project.launchId!, project)));
@@ -122,8 +129,11 @@ const campaignInput = z.object({ name: z.string().trim().min(2).max(70), channel
 
 export async function POST(request: NextRequest, context: Context) {
   try {
-    ensureSameOrigin(request);
+    const host = hostSettings();
     const [route, id, section] = (await context.params).path;
+    if (host.mode === "demo") throw new HttpError(403, "The Demo site uses simulated data.");
+    if (host.readOnly && route !== "assistant") throw new HttpError(503, "Preprod wallet actions are unavailable on this site.");
+    ensureSameOrigin(request);
     const input = await readInput(request);
     if (route === "auth") {
       rateLimit(request, "wallet-auth", 16);

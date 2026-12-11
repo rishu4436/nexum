@@ -5,6 +5,7 @@ import { ArrowDownUp, ArrowLeft, ArrowRight, CircleAlert, Compass, ExternalLink,
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { amountForLots, formatAda, formatUnits, progress, shortId, type Launch } from "@/lib/domain";
+import { useApp } from "./state";
 
 export const navigation = [
   { href: "/", label: "Explore", icon: Compass }, { href: "/trade", label: "Trade", icon: ArrowDownUp },
@@ -58,6 +59,14 @@ export function Modal({ title, children, onClose, suspended = false }: { title: 
 
 export function WalletButton({ address, onClick }: { address?: string; onClick: () => void }) {
   return <button className="button primary wallet-button" aria-label={address ? "Connected wallet" : "Connect wallet"} onClick={onClick}><Wallet size={16} /> <span>{address ? shortId(address, 5) : "Connect wallet"}</span></button>;
+}
+
+export function DemoEntry({ label = "Try demo", variant = "secondary" }: { label?: string; variant?: "secondary" | "glass" }) {
+  const app = useApp();
+  if (app.demo) return null;
+  if (app.host.mode === "live") return app.host.demoUrl
+    ? <a className={`button ${variant}`} href={app.host.demoUrl}>Open Demo site <ExternalLink size={14} /></a> : null;
+  return <button className={`button ${variant}`} onClick={app.enterDemo}>{label}</button>;
 }
 
 export function Countdown({ closesAt }: { closesAt: number }) {

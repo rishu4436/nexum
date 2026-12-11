@@ -100,6 +100,7 @@ svg { flex-shrink: 0; vertical-align: middle; }
 .demo-bar { background: #211d37; border-bottom: 1px solid #42375e; color: #e0d9ff; padding: 5px max(20px, calc((100vw - 1292px) / 2)); display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; }
 .demo-bar button { border: 0; background: transparent; color: #d8d0ff; font-size: 12px; padding: 4px 5px; }
 .demo-bar button:hover { color: #fff; }
+.demo-bar a { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
 .demo-bar strong { margin-left: 4px; }
 
 .page { max-width: 1340px; padding: 26px 26px 48px; margin: auto; min-height: calc(100vh - 138px); }

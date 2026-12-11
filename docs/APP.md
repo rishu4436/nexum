@@ -14,6 +14,12 @@ See the [architecture and API map](ARCHITECTURE.md), [security assumptions](SECU
 
 Public discovery works without a wallet. From a Live transaction or the wallet dialog, choose a CIP-30 extension or the NuFi Google option when the Preprod instance enables it. The connected dialog shows the receive address and funding guidance. Studio requires a separate one-use wallet signature to prove project ownership. A separate beneficiary uses **Portfolio → Beneficiary vesting** to review and claim from a registered lock.
 
+## Separate hosted sites
+
+Use `NEXUM_HOST_MODE=demo` for a dedicated simulation site. It starts in Demo, stores virtual balances in the browser, and rejects server-side wallet and chain requests. Use `NEXUM_HOST_MODE=live` for the separate Preprod site. It ignores Demo preferences and serves verified launch data when a provider is configured. Set `NEXUM_DEMO_ORIGIN` and `NEXUM_LIVE_ORIGIN` to link the sites.
+
+Use `NEXUM_READ_ONLY=true` for a public Live preview while provider access and persistent storage are pending. Enable wallet actions only after the Live service has a working Preprod provider and its own durable `NEXUM_DATA_DIR`. Local development uses `NEXUM_HOST_MODE=both` by default.
+
 ## Launch workflow
 
 1. Connect a CIP-30 testnet wallet. In Studio, sign its one-time login challenge.

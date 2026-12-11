@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { demoResolve, readDemoLaunches } from "@/lib/demo";
 import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type BeneficiaryVesting, type Position, type TransactionObservation } from "@/lib/domain";
 import { api, useApp, useData } from "./state";
-import { Back, Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
+import { Back, DemoEntry, Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
 import { TransactionAction } from "./checkout";
 
 type Market = { name: string; symbol: string; source: string; url: string; observedAt: string; price: number; change: number; volume: number; marketCap: number };
@@ -69,7 +69,7 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
     {tracker && <form className="panel tracker-form row" onSubmit={(event) => { event.preventDefault(); const parsed = paymentAddress.safeParse(input.trim()); if (!parsed.success) setError("Enter a testnet payment address"); else { setError(""); setTracked(parsed.data); } }}><input aria-label="Testnet payment address" value={input} onChange={(event) => setInput(event.target.value)} placeholder="addr_test1…" required /><button className="button primary">Look up</button></form>}
     <ErrorNotice message={error || result.error} />
     {(result.error || result.data?.availability === "unavailable") && <div className="notice" role="status">Some chain evidence is unavailable. Known positions are shown with their last observed state. <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh chain data</button></div>}
-    {!tracker && !app.demo && !address ? <Empty title="Connect to see your positions" description="Balances are read from your selected test network."><button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button><button className="button secondary" onClick={app.enterDemo}>Try demo</button></Empty> : <>
+    {!tracker && !app.demo && !address ? <Empty title={app.host.readOnly ? "Preprod positions" : "Connect to see your positions"} description={app.host.readOnly ? "Wallet access will be available after Preprod setup." : "Balances are read from your selected test network."}>{!app.host.readOnly && <button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button>}<DemoEntry /></Empty> : <>
       <div className="three-grid portfolio-stats"><section className="panel stack"><small className="muted">{app.demo ? "Virtual ADA" : "ADA balance"}</small><strong>{assets ? formatAda(assets.lovelace ?? "0") : "—"}</strong></section><section className="panel stack"><small className="muted">Positions</small><strong>{result.loading ? "—" : positions.length}</strong></section><section className="panel stack"><small className="muted">Token units</small><strong>{result.loading ? "—" : Math.max(0, entries.filter(([unit]) => unit !== "lovelace").length)}</strong></section></div>
       <section className="section panel stack"><h2>Positions</h2>{positions.length ? positions.map((position) => {
         const launch = app.launches.find((item) => item.id === position.launchId);

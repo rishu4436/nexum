@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { connectSocialWallet, connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, WalletIdentityError, type WalletSession } from "@/lib/wallet";
 import { newDemo, readDemoLaunches, type DemoState } from "@/lib/demo";
 import { launchId, type ChainName, type Launch } from "@/lib/domain";
+import type { HostSettings } from "@/lib/host";
 
 export async function api<T>(path: string, input?: unknown): Promise<T> {
   const response = await fetch(`/api/${path}`, input === undefined ? { cache: "no-store" } : {
@@ -39,6 +40,7 @@ interface Health { network: ChainName; providerConfigured: boolean; nufiEnabled?
 interface LaunchCatalog { launches: Launch[]; availability: string; network: ChainName }
 
 interface AppState {
+  host: HostSettings;
   health: Health | null;
   healthError: string;
   network: ChainName;
@@ -61,9 +63,9 @@ const Context = createContext<AppState | null>(null);
 const DEMO_KEY = "nexum.demo.v1";
 const LIVE_TAB_KEY = "nexum.live-tab.v1";
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({ children, host, demoStart }: { children: ReactNode; host: HostSettings; demoStart: number }) {
   const [revision, setRevision] = useState(0);
-  const [storedDemo, setDemoState] = useState<DemoState | null>(null);
+  const [storedDemo, setDemoState] = useState<DemoState | null>(() => host.mode === "demo" ? newDemo(demoStart) : null);
   const [liveTab, setLiveTab] = useState(false);
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [walletNotice, setWalletNotice] = useState("");
@@ -73,12 +75,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isolatedEmbed = pathname.startsWith("/embed/");
   const [, view, id] = pathname.split("/");
   const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
-  const demo = isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
-  const { data: health, error: healthError } = useData<Health>("health");
+  const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
+  const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : "health");
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
+    if (host.mode === "live") return;
     try {
       const raw = localStorage.getItem(DEMO_KEY);
       if (raw) {
@@ -86,15 +89,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (typeof parsed.startedAt === "number" && /^\d+$/.test(parsed.balance) && Array.isArray(parsed.positions) && parsed.extra && parsed.tokens) setDemoState(parsed);
       }
     } catch { localStorage.removeItem(DEMO_KEY); }
-  }, []);
+  }, [host.mode]);
 
   useEffect(() => {
-    if (isolatedEmbed) return;
+    if (isolatedEmbed || host.mode !== "both") return;
     if (liveLaunch) sessionStorage.setItem(LIVE_TAB_KEY, "1");
     setLiveTab(sessionStorage.getItem(LIVE_TAB_KEY) === "1");
-  }, [liveLaunch, isolatedEmbed]);
+  }, [liveLaunch, isolatedEmbed, host.mode]);
 
   const setDemo = useCallback((value: DemoState | null) => {
+    if (host.mode === "live" || (host.mode === "demo" && !value)) return;
     setDemoState(value);
     if (value) {
       sessionStorage.removeItem(LIVE_TAB_KEY);
@@ -102,7 +106,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(DEMO_KEY, JSON.stringify(value));
     }
     else localStorage.removeItem(DEMO_KEY);
-  }, []);
+  }, [host.mode]);
 
   const disconnect = useCallback(async () => {
     generation.current++;
@@ -160,18 +164,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [network, nufiEnabled, refresh, disconnect]);
 
   const connect = useCallback(async (id: string, signal?: AbortSignal) => {
+    if (host.readOnly) throw new Error("Wallet actions are unavailable on this site.");
     if (!ready) throw new Error("Wait for NEXUM to identify its network, then reconnect.");
     await bindWallet(id, false, signal);
-  }, [bindWallet, ready]);
+  }, [bindWallet, ready, host.readOnly]);
 
   useEffect(() => {
-    if (!ready || demo || isolatedEmbed || activeWallet.current) return;
+    if (!ready || demo || isolatedEmbed || host.readOnly || activeWallet.current) return;
     const id = localStorage.getItem(WALLET_KEY);
     if (id === SOCIAL_WALLET) setWalletNotice("Reconnect your NuFi Google wallet to continue in this tab.");
     else if (id) void bindWallet(id, true).then(() => {
       if (!activeWallet.current) setWalletNotice("Reconnect your wallet to continue in this tab.");
     }).catch(() => setWalletNotice("Reconnect your wallet to continue in this tab."));
-  }, [bindWallet, ready, isolatedEmbed, demo]);
+  }, [bindWallet, ready, isolatedEmbed, demo, host.readOnly]);
 
   useEffect(() => {
     if (!wallet || isolatedEmbed || demo) return;
@@ -202,11 +207,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [wallet, disconnect, network, isolatedEmbed, demo]);
 
   const value = useMemo<AppState>(() => ({
+    host,
     wallet: demo || isolatedEmbed || wallet?.network !== network ? null : wallet, walletNotice, connect, disconnect, demo, setDemo, enterDemo: () => setDemo(newDemo(Date.now())),
     health, healthError, network, refresh, revision,
     launches: demo ? readDemoLaunches(demo) : catalog.data?.launches ?? [], availability: catalog.data?.availability ?? "unknown",
     loading: catalog.loading, catalogError: catalog.error,
-  }), [wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
+  }), [host, wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

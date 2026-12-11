@@ -11,7 +11,7 @@ import { amountForLots, formatAda, formatUnits, launchId, quoteLaunch, type Laun
 import { newDemo, readDemoLaunches } from "@/lib/demo";
 import { discoverWallets, SOCIAL_WALLET, walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
-import { Back, Brand, Countdown, Empty, ErrorNotice, Explorer, Funding, Heading, LaunchCard, Modal, navigation, Status, WalletButton } from "./ui";
+import { Back, Brand, Countdown, DemoEntry, Empty, ErrorNotice, Explorer, Funding, Heading, LaunchCard, Modal, navigation, Status, WalletButton } from "./ui";
 import { Contribution, TransactionAction } from "./checkout";
 import { Asset, Earn, FindPosition, MarketCard, Portfolio, Rewards, TrackTransaction, Trade } from "./consumer";
 import { Studio, WidgetDocs } from "./studio";
@@ -27,8 +27,8 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
 
   useEffect(() => {
     const liveHandoff = ["buy", "passport", "launches"].includes(page) && launchId.safeParse(id).success;
-    if (query.demo === "1" && !app.demo && page !== "embed" && !liveHandoff) app.enterDemo();
-  }, [query.demo, app.demo, app.enterDemo, page, id]);
+    if (app.host.mode === "both" && query.demo === "1" && !app.demo && page !== "embed" && !liveHandoff) app.enterDemo();
+  }, [query.demo, app.demo, app.enterDemo, app.host.mode, page, id]);
 
   if (page === "embed") return <Embed id={id} query={query} />;
   const studio = page === "studio";
@@ -49,7 +49,9 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
-    {app.demo && <div className="demo-bar"><span><Activity size={15} /> <strong>Demo mode</strong> · Virtual balances · Wallet actions are off</span><div className="row"><button onClick={() => app.setDemo(newDemo(Date.now()))}>Reset demo</button><button onClick={() => { app.setDemo(null); if (query.demo === "1") window.location.replace(window.location.pathname.startsWith("/buy/demo") ? "/launches" : window.location.pathname); }}>Exit demo <X size={13} /></button></div></div>}
+    {app.demo && <div className="demo-bar"><span><Activity size={15} /> <strong>Demo mode</strong> · Virtual balances · Wallet actions are off</span><div className="row"><button onClick={() => app.setDemo(newDemo(Date.now()))}>Reset demo</button>{app.host.mode === "both"
+      ? <button onClick={() => { app.setDemo(null); if (query.demo === "1") window.location.replace(window.location.pathname.startsWith("/buy/demo") ? "/launches" : window.location.pathname); }}>Exit demo <X size={13} /></button>
+      : app.host.liveUrl && <a href={app.host.liveUrl}>Open Live site <ExternalLink size={13} /></a>}</div></div>}
     <header className="topbar"><div className="topbar-inner">
       <Brand />
       {!studio && <nav className={`topnav ${mobileOpen ? "expanded" : ""}`} aria-label="App navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} aria-current={active === href ? "page" : undefined} href={href} onClick={() => setMobileOpen(false)}><Icon size={16} />{label}</Link>)}</nav>}
@@ -59,11 +61,11 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
         <span className="network-tag"><span />{app.demo ? "Demo" : app.network === "yaci" ? "Yaci" : "Preprod"}</span>
         <button className="icon-button ai-trigger" aria-label="Open Passport assistant" onClick={() => setAssistantOpen(true)}><Sparkles size={18} /></button>
         <Link href={studio ? "/" : "/studio"} className="studio-link">{studio ? "Back to App" : "Studio"} <ExternalLink size={13} /></Link>
-        {app.demo ? <Link href="/portfolio" className="button secondary wallet-button"><Wallet size={16} /><span>Demo wallet</span></Link> : <WalletButton address={app.wallet?.address} onClick={openWallet} />}
+        {app.demo ? <Link href="/portfolio" className="button secondary wallet-button"><Wallet size={16} /><span>Demo wallet</span></Link> : !app.host.readOnly && <WalletButton address={app.wallet?.address} onClick={openWallet} />}
         {!studio && <button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}><Menu size={22} /></button>}
       </div>
     </div></header>
-    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{content}</main>
+    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.host.mode === "live" && app.host.readOnly && <div className="notice" role="status">Live site · Preprod wallet actions are pending provider and storage setup.</div>}{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{content}</main>
     <footer className="footer"><span>NEXUM · Cardano DevX</span><Link href="/docs/widget">Integration docs <ArrowRight size={13} /></Link><a href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></footer>
     {!studio && <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}><Icon size={18} />{label}</Link>)}</nav>}
     {walletOpen && <WalletDialog onClose={() => setWalletOpen(false)} />}
@@ -109,7 +111,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
         <h3>Connect an existing Cardano wallet</h3>
         {app.health && <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>}
         {installed.length ? installed.map(({ id, name }) => <button key={id} disabled={Boolean(busy) || !app.health} className="button secondary full" onClick={() => connect(id)}><Wallet size={16} /> {busy === id ? "Waiting for wallet…" : name}<ChevronRight size={16} /></button>) : <div className="notice"><CircleHelp size={16} /> No CIP-30 extension detected in this browser. Unlock Eternl, Lace, or another compatible extension and keep this dialog open.</div>}
-        <button className="button secondary" onClick={() => { app.enterDemo(); onClose(); }}>Open demo instead</button>
+        {app.host.mode === "both" ? <button className="button secondary" onClick={() => { app.enterDemo(); onClose(); }}>Open demo instead</button> : <DemoEntry />}
       </>}
     </div>
   </Modal>{busy === SOCIAL_WALLET && <div className="wallet-startup notice">
@@ -175,7 +177,7 @@ function Explore() {
   return <>
     <section className="hero"><div className="hero-content"><div className="eyebrow"><Radar size={16} /> Cardano launch terminal</div>
       <h1>Explore with evidence.</h1><p>Discover token launches with transparent terms, on-chain escrow, and independent refunds.</p>
-      <div className="row wrap"><Link className="button primary" href="/launches">Explore launches <ArrowRight size={17} /></Link>{!app.demo && <button className="button glass" onClick={app.enterDemo}>Try demo</button>}</div>
+      <div className="row wrap"><Link className="button primary" href="/launches">Explore launches <ArrowRight size={17} /></Link><DemoEntry variant="glass" /></div>
     </div><div className="hero-art" aria-hidden="true"><div className="orbit outer" /><div className="orbit middle" /><div className="orbit inner" /><div className="art-core"><img src="/brand/nexum-mark.svg" alt="" width="82" height="82" /></div><span className="orbit-node one" /><span className="orbit-node two" /><span className="orbit-node three" /></div></section>
     <div className="signal-strip">
       <div><span className="signal-icon violet"><Rocket size={17} /></span><div><small>Open launches</small><strong>{app.loading ? "—" : open.length}</strong></div></div>
@@ -185,7 +187,7 @@ function Explore() {
     </div>
     <section className="section"><div className="section-heading"><div><h2>{app.demo ? "Sample launches" : "Protected launches"}</h2><p>Compare funding targets, price, and buyer protections.</p></div><Link href="/launches" className="text-link">View all <ArrowRight size={16} /></Link></div>
       {featured ? <div className="three-grid">{app.launches.slice(0, 3).map((launch, index) => <LaunchCard key={launch.id} launch={launch} index={index} />)}</div> : <div className="dashboard-grid">
-        <Empty title={app.loading ? "Loading launches" : "No launches indexed yet"} description={app.catalogError || (app.availability === "unconfigured" ? "Connect a Preprod data provider to load published launches, or explore isolated sample data." : "Published launches will appear here once their on-chain state is indexed.")}><button className="button secondary" onClick={app.enterDemo}>Open demo <ArrowRight size={16} /></button></Empty>
+        <Empty title={app.loading ? "Loading launches" : "No launches indexed yet"} description={app.catalogError || (app.availability === "unconfigured" ? "Published launches require a configured Preprod indexer." : "Published launches will appear here once their on-chain state is indexed.")}><DemoEntry label="Open demo" /></Empty>
         <div className="panel protection stack"><span className="signal-icon teal"><ShieldCheck size={20} /></span><h3>Buyer protections</h3><div className="row align-start"><LockKeyhole size={16} /><span>Contributions stay in separate escrow positions.</span></div><div className="row align-start"><Fingerprint size={16} /><span>Verify price, supply, and sale outcome in the Launch Passport.</span></div><div className="row align-start"><ShieldCheck size={16} /><span>Unsuccessful sales allow refunds without founder approval.</span></div></div>
       </div>}
     </section>
@@ -200,13 +202,14 @@ function Launches() {
   const [filter, setFilter] = useState("all");
   const found = findLaunches(app.launches, search).filter((launch) => filter === "all" || filter === (launch.status === "successful" || launch.status === "failed" ? "closed" : launch.status));
   return <><Heading title="Launches" subtitle="Find fixed-price sales and review their verified terms." /><div className="row between wrap filter-bar"><div className="segmented" aria-label="Filter launches">{["all", "open", "upcoming", "closed"].map((value) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div><div className="search-field"><Search size={17} /><input aria-label="Search launches" placeholder="Search by name, ticker, or policy" value={search} onChange={(event) => setSearch(event.target.value)} /></div></div>
-    {found.length ? <div className="three-grid">{found.map((launch, index) => <LaunchCard key={launch.id} launch={launch} index={index} />)}</div> : <Empty title={app.loading ? "Loading launches" : "No matching launches"} description={app.catalogError || "Try a different search or open demo mode to explore sample sales."}>{!app.demo && <button className="button secondary" onClick={app.enterDemo}>Try demo</button>}</Empty>}</>;
+    {found.length ? <div className="three-grid">{found.map((launch, index) => <LaunchCard key={launch.id} launch={launch} index={index} />)}</div> : <Empty title={app.loading ? "Loading launches" : "No matching launches"} description={app.catalogError || "Try a different search."}><DemoEntry /></Empty>}</>;
 }
 
 export function useLaunch(id: string | undefined, demoPreview = false, explicitLive = false) {
   const app = useApp();
-  const demoSale = id?.startsWith("demo-") ? (app.demo ? app.launches : demoPreview ? readDemoLaunches(newDemo(Date.now())) : []).find((launch) => launch.id === id) : undefined;
-  const lookup = useData<Launch>((explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision, "refresh");
+  const demoSale = app.host.mode !== "live" && id?.startsWith("demo-")
+    ? (app.demo ? app.launches : demoPreview ? readDemoLaunches(newDemo(Date.now())) : []).find((launch) => launch.id === id) : undefined;
+  const lookup = useData<Launch>(app.host.mode !== "demo" && (explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision, "refresh");
   return { launch: demoSale ?? lookup.data, error: lookup.error, loading: lookup.loading };
 }
 
@@ -222,10 +225,10 @@ function LaunchPage({ id, view, query, onConnect }: { id: string; view: string; 
   if (query.network && (launch ? query.network !== launch.network : !id.startsWith(query.network + "-"))) {
     return <><Back /><Empty title="Network mismatch" description="The checkout link belongs to a different network." /></>;
   }
-  if (!launch) return <><Back /><Empty title={loading ? "Reading launch" : "Launch unavailable"} description={error || "Check the launch ID and selected network."}>{id.startsWith("demo-") && <button className="button secondary" onClick={app.enterDemo}>Open demo</button>}</Empty></>;
+  if (!launch) return <><Back /><Empty title={loading ? "Reading launch" : "Launch unavailable"} description={error || "Check the launch ID and selected site."}>{id.startsWith("demo-") && <DemoEntry label="Open demo" />}</Empty></>;
   return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={launch.description}><Status value={launch.status} /></Heading>
     <div className="detail-grid"><div className="stack"><section className="panel launch-overview stack"><div className="row between"><div className="row"><span className="token-icon violet">{launch.symbol.slice(0, 2)}</span><div><h2>{launch.symbol} sale</h2><span className="muted">Fixed price · Escrow protected</span></div></div><span className="row small muted"><Countdown closesAt={launch.closesAt} /></span></div>
-      <Funding launch={launch} /><div className="data-grid"><div><small>Cap</small><strong>{formatAda(amountForLots(launch.capLots, launch.lotLovelace))}</strong></div><div><small>Fixed supply</small><strong>{formatUnits(launch.supply)}</strong></div><div><small>Close</small><strong>{new Date(launch.closesAt).toLocaleString()}</strong></div></div>
+      <Funding launch={launch} /><div className="data-grid"><div><small>Cap</small><strong>{formatAda(amountForLots(launch.capLots, launch.lotLovelace))}</strong></div><div><small>Fixed supply</small><strong>{formatUnits(launch.supply)}</strong></div><div><small>{launch.network === "demo" ? "Close (UTC)" : "Close"}</small><strong>{launch.network === "demo" ? new Date(launch.closesAt).toLocaleString("en-US", { timeZone: "UTC" }) : new Date(launch.closesAt).toLocaleString()}</strong></div></div>
       {launch.stateTx && <div className="row between muted small wrap"><span>Indexed {new Date(launch.observedAt).toLocaleTimeString()}</span><Link className="text-link" href={`/assets/${launch.policyId}${launch.assetNameHex}`}>Asset identity <ArrowRight size={14} /></Link><Explorer tx={launch.stateTx} network={launch.network} /></div>}
     </section><Passport launch={launch} /></div>
     <aside className="stack"><Contribution launch={launch} amount={query.lots} campaign={query.campaign} onConnect={onConnect} />

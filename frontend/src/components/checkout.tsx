@@ -96,7 +96,7 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   }
 
   return <>
-    <button className={`button ${variant}`} disabled={step === "building" || Boolean(app.demo)} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
+    <button className={`button ${variant}`} disabled={step === "building" || Boolean(app.demo) || app.host.readOnly} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
     {!review && <ErrorNotice message={error} />}
     {review && <Modal title={review.title} onClose={close} suspended={step === "signing" && reviewWallet?.id === SOCIAL_WALLET}>
       <ErrorNotice message={error} />
