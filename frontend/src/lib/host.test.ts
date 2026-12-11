@@ -19,6 +19,6 @@ it("always disables mutations on the dedicated Demo site", () => {
 it("keeps the dedicated Live site independent and honors its read-only deployment", () => {
   vi.stubEnv("NEXUM_HOST_MODE", "live");
   vi.stubEnv("NEXUM_READ_ONLY", "true");
-  vi.stubEnv("NEXUM_DEMO_ORIGIN", "https://nexum-demo.vercel.app/?demo=1");
-  expect(hostSettings()).toMatchObject({ mode: "live", readOnly: true, demoUrl: "https://nexum-demo.vercel.app" });
+  vi.stubEnv("NEXUM_DEMO_ORIGIN", "https://nexumoncardona-demo.vercel.app/?demo=1");
+  expect(hostSettings()).toMatchObject({ mode: "live", readOnly: true, demoUrl: "https://nexumoncardona-demo.vercel.app" });
 });
