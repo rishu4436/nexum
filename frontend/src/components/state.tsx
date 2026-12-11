@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, type WalletSession } from "@/lib/wallet";
+import { connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, WalletIdentityError, type WalletSession } from "@/lib/wallet";
 import { newDemo, readDemoLaunches, type DemoState } from "@/lib/demo";
 import type { ChainName, Launch } from "@/lib/domain";
 
@@ -124,21 +124,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) await releaseSocialWallet();
     }
     if (ticket !== generation.current) return;
-    function guard() {
+    async function withActive<T>(action: () => Promise<T>) {
       if (activeWallet.current !== bound) throw new Error("The active wallet changed. Start a new review.");
+      try {
+        const result = await action();
+        if (activeWallet.current !== bound) throw new Error("The active wallet changed. Start a new review.");
+        return result;
+      } catch (error) {
+        if (error instanceof WalletIdentityError && activeWallet.current === bound) {
+          await disconnect();
+          setWalletNotice(error.message);
+        }
+        throw error;
+      }
     }
     const bound: WalletSession = { ...next,
-      validate: async () => { guard(); await next.validate(); guard(); },
-      getUtxos: async () => { guard(); const result = await next.getUtxos(); guard(); return result; },
-      signData: async (message: string) => { guard(); const result = await next.signData(message); guard(); return result; },
-      signTx: async (cbor: string) => { guard(); const result = await next.signTx(cbor); guard(); return result; },
+      validate: () => withActive(next.validate),
+      getUtxos: () => withActive(next.getUtxos),
+      signData: (message) => withActive(() => next.signData(message)),
+      signTx: (cbor) => withActive(() => next.signTx(cbor)),
     };
     activeWallet.current = bound;
     setWallet(bound);
     setWalletNotice("");
     localStorage.setItem(WALLET_KEY, id);
     refresh();
-  }, [network, nufiEnabled, refresh]);
+  }, [network, nufiEnabled, refresh, disconnect]);
 
   const connect = useCallback(async (id: string) => {
     if (!ready) throw new Error("Wait for NEXUM to identify its network, then reconnect.");

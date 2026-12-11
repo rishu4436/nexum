@@ -6,6 +6,8 @@ export const SOCIAL_WALLET = "nufiSSO";
 export const WALLET_KEY = "nexum.wallet.v1";
 export const MAX_WALLET_INPUTS = 120;
 
+export class WalletIdentityError extends Error {}
+
 export interface BrowserWallet {
   getNetworkId: () => Promise<number>;
   getChangeAddress: () => Promise<string>;
@@ -101,7 +103,7 @@ export async function connectWallet(id: string, network: ChainName, entry: Walle
   const identity = normalizePaymentAddress(await api.getChangeAddress());
   const validate = async () => {
     await holdBrowserNetwork(api);
-    if (normalizePaymentAddress(await api.getChangeAddress()).address !== identity.address) throw new Error("Wallet account changed. Reconnect before continuing.");
+    if (normalizePaymentAddress(await api.getChangeAddress()).address !== identity.address) throw new WalletIdentityError("Wallet account changed. Reconnect before continuing.");
   };
   return {
     id, network, ...identity, version: entry.apiVersion, label: id === SOCIAL_WALLET ? "NuFi · Google" : entry.name || id,
@@ -133,7 +135,7 @@ export async function connectWallet(id: string, network: ChainName, entry: Walle
 }
 
 export async function holdBrowserNetwork(wallet: BrowserWallet) {
-  if (await wallet.getNetworkId() !== 0) throw new Error("Switch your wallet to the selected Cardano test network");
+  if (await wallet.getNetworkId() !== 0) throw new WalletIdentityError("Switch your wallet to the selected Cardano test network");
 }
 
 export function textHex(text: string) {

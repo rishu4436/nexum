@@ -150,14 +150,29 @@ it("migrates an alpha.2 database in place without losing projects, sessions, cre
       evidence TEXT NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('prepared','submitting','submitted','confirmed','failed'))
     );
     INSERT INTO transactions VALUES ('review','hash','yaci','owner','initialize','old-body','{"projectId":"project"}',20,'submitting');
-    CREATE TABLE projects (id TEXT); INSERT INTO projects VALUES ('project');
-    CREATE TABLE sessions (token TEXT); INSERT INTO sessions VALUES ('session');
-    CREATE TABLE credits (txhash TEXT); INSERT INTO credits VALUES ('hash');`);
+    CREATE TABLE projects (
+      id TEXT PRIMARY KEY, owner TEXT NOT NULL, network TEXT NOT NULL, metadata TEXT NOT NULL,
+      terms TEXT NOT NULL, vesting TEXT, launch_id TEXT UNIQUE, mint_tx TEXT, vesting_tx TEXT,
+      vesting_index INTEGER, published INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL
+    );
+    INSERT INTO projects(id, owner, network, metadata, terms, updated) VALUES ('project','owner','yaci','{}','{}',1);
+    CREATE TABLE sessions (token TEXT PRIMARY KEY, address TEXT NOT NULL, network TEXT NOT NULL, expires INTEGER NOT NULL);
+    INSERT INTO sessions VALUES ('session','owner','yaci',101);
+    CREATE TABLE campaigns (
+      id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
+      channel TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL, points INTEGER NOT NULL
+    );
+    INSERT INTO campaigns VALUES ('campaign','project','Fixture','web',1,11,7);
+    CREATE TABLE credits (
+      network TEXT NOT NULL, txhash TEXT NOT NULL, receipt TEXT NOT NULL, campaign TEXT NOT NULL REFERENCES campaigns(id),
+      buyer TEXT NOT NULL, principal TEXT NOT NULL, points INTEGER NOT NULL, PRIMARY KEY (network, txhash, receipt)
+    );
+    INSERT INTO credits VALUES ('yaci','hash','receipt','campaign','buyer','4000000',7);`);
   migrateTransactions(db);
   migrateTransactions(db);
   expect(db.prepare("SELECT phase, ledger_end, unsigned FROM transactions").get()).toMatchObject({
     phase: "uncertain", ledger_end: null, unsigned: "old-body",
   });
-  for (const table of ["projects", "sessions", "credits"]) expect(db.prepare("SELECT COUNT(*) AS total FROM " + table).get()).toMatchObject({ total: 1 });
+  for (const table of ["projects", "sessions", "campaigns", "credits"]) expect(db.prepare("SELECT COUNT(*) AS total FROM " + table).get()).toMatchObject({ total: 1 });
   db.close();
 });
