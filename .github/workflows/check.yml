@@ -51,3 +51,4 @@ jobs:
             frontend/.nexum/browser-results/.last-run.json
             frontend/.nexum/browser-results/**/test-failed-*.png
             frontend/.nexum/yaci-evidence.json
+            frontend/.nexum/yaci-verification.log

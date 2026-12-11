@@ -9,12 +9,20 @@ export NEXUM_EMBED_ORIGINS=http://localhost:4174,http://127.0.0.1:4174
 export NEXUM_DATA_DIR="$run_dir/application"
 export NEXUM_LIVE_FIXTURE="$run_dir/live-fixture.json"
 app="" widget=""
+mkdir -p frontend/.nexum
+evidence_log="frontend/.nexum/yaci-verification.log"
+: >"$evidence_log"
+
+record() {
+  printf '%s\n' "$1" >>"$evidence_log"
+}
 
 cleanup() {
   result=$?
   trap - EXIT INT TERM
   for pid in $app $widget; do kill -TERM "-$pid" 2>/dev/null || true; done
   for pid in $app $widget; do wait "$pid" 2>/dev/null || true; done
+  record "Application verification exit code $result" || true
   exit "$result"
 }
 trap cleanup EXIT
@@ -55,13 +63,16 @@ JS
 }
 
 wait_ready
+record "Production application, Yaci provider read, and external widget host ready"
 npm --prefix frontend run test:yaci
+record "Yaci application transaction fixture passed"
 kill -TERM "-$app"
 wait "$app" 2>/dev/null || true
 app=""
 start_app
 wait_ready
 npm --prefix frontend run test:yaci -- --after-restart
-mkdir -p frontend/.nexum
+record "Production restart preserved buyer outcomes and public fixture"
 cp "$NEXUM_LIVE_FIXTURE" frontend/.nexum/yaci-evidence.json
 npm --prefix frontend run test:browser
+record "Browser journeys passed, including the local Yaci wallet bridge"

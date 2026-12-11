@@ -19,7 +19,7 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   const app = useApp();
   const [review, setReview] = useState<PreparedTransaction | null>(null);
   const [reviewWallet, setReviewWallet] = useState<WalletSession | null>(null);
-  const [step, setStep] = useState<"idle" | "building" | "signing" | "submitted" | "confirmed" | "failed">("idle");
+  const [step, setStep] = useState<"idle" | "building" | "signing" | "broadcasting" | "submitted" | "confirmed" | "failed">("idle");
   const [status, setStatus] = useState<TransactionObservation | null>(null);
   const [error, setError] = useState("");
 
@@ -50,16 +50,18 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
       const witnesses = await app.wallet.signTx(review.cbor);
       setStatus({ hash: review.hash, status: "uncertain" });
       window.localStorage.setItem("nexum.lastTx", review.hash);
-      setStep("submitted");
+      setStep("broadcasting");
+      let next: "idle" | "submitted" = "submitted";
       try { setStatus(await api<TransactionObservation>("transactions/submit", { id: review.id, witnesses })); }
       catch (cause) {
         setError(walletMessage(cause));
         try {
           const observed = await api<TransactionObservation>("transactions/" + review.hash);
           setStatus(observed);
-          if (observed.status === "prepared") setStep("idle");
+          if (observed.status === "prepared") next = "idle";
         } catch { /* Keep the hash and unknown delivery for recovery. */ }
       }
+      setStep(next);
     } catch (cause) { setError(walletMessage(cause)); setStep("idle"); }
   }
 
@@ -82,7 +84,7 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   }, [step, review]);
 
   function close() {
-    if (step === "signing") return;
+    if (step === "signing" || step === "broadcasting") return;
     if (step === "submitted" || step === "confirmed" || step === "failed") {
       if (review) window.localStorage.setItem("nexum.lastTx", review.hash);
       app.refresh();
@@ -98,8 +100,8 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
     {!review && <ErrorNotice message={error} />}
     {review && <Modal title={review.title} onClose={close} suspended={step === "signing" && reviewWallet?.id === SOCIAL_WALLET}>
       <ErrorNotice message={error} />
-      {step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
-        <Status value={status?.status ?? "uncertain"} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Track this hash as the provider indexes the signed transaction."}</p>
+      {step === "broadcasting" || step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
+        {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={status?.status ?? "uncertain"} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Track this hash as the provider indexes the signed transaction."}</p></>}
         {status?.observation && <p className="small muted">Provider observation {status.observation}{status.observedAt ? " · " + new Date(status.observedAt).toLocaleTimeString() : ""}</p>}
         {status?.canRetry && <button className="button secondary" onClick={async () => { try { setStatus(await api<TransactionObservation>("transactions/retry", { hash: review.hash })); } catch (cause) { setError(walletMessage(cause)); } }}>Retry original signed transaction</button>}
         <Explorer tx={review.hash} network={app.network} /><Link className="button secondary" href={`/transactions/${review.hash}`}>Track transaction <ArrowRight size={16} /></Link>

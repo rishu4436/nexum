@@ -8,12 +8,28 @@ Current version is listed in [VERSION](../VERSION). See [CHANGELOG.md](../CHANGE
 | --- | --- |
 | Wallet integration | [One CIP-30 adapter](../frontend/src/lib/wallet.ts) handles NuFi Google and extension discovery. App, Studio, Portfolio and checkout use the same wallet session and transaction routes. See the [wallet compatibility matrix](PREPROD.md#wallet-evidence). |
 | Recovery and migration | [SQLite lease and migration](../frontend/src/lib/server/db.ts), [submission reconciliation](../frontend/src/lib/server/transactions.ts) and [controlled-provider regressions](../frontend/src/lib/server/recovery.test.ts). |
-| Vesting and Portfolio | [Spend lineage](../frontend/src/lib/server/chain-evidence.ts), [receipt snapshots and payouts](../frontend/src/lib/server/positions.ts), and [beneficiary actions](../frontend/src/components/consumer.tsx). |
+| Vesting and Portfolio | [Spend lineage](../frontend/src/lib/server/chain-evidence.ts), [distinct-lock and rollback regression](../frontend/src/lib/server/vesting.test.ts), [receipt snapshots and payouts](../frontend/src/lib/server/positions.ts), and [beneficiary actions](../frontend/src/components/consumer.tsx). |
 | On-chain payout validation | A malformed treasury credential failed a focused regression at the reviewed baseline. New sales use the hardening in [v2](../on-chain/validators/protected_sale.ak). Existing IDs keep their policy and address through the [frozen v1 artifact](../blueprint/legacy/README.md). |
 | Mobile, embed and Demo/Live | [Public and mobile browser journeys](../frontend/tests/app.browser.spec.ts) and the [local CIP-30 bridge journey](../frontend/tests/yaci-wallet.browser.spec.ts). |
 | CI and audit | [Integration workflow](../.github/workflows/check.yml) exercises the production app on a connected Yaci chain and reports full and production-only npm audits. |
 
 Alpha.3 stays pending until funded Preprod wallets produce public transaction evidence under NuFi Google and the extension verification targets. Host-origin approval, provider access, interactive user signing, wallet versions and device coverage belong in the [Preprod record](PREPROD.md).
+
+### Alpha.3 local Yaci evidence
+
+On December 11, 2026 IST, the application fixture at `d0721785c4b9faec7c26b738f0820cd156a74314` confirmed these transactions on an ephemeral Yaci chain. It used separate founder, buyer, beneficiary, and resolver accounts, verified campaign credit, and recovered a receipt created outside NEXUM.
+
+The successful sale used policy `5ffdbedbce6455d8c1fa6032f0b9bda62d64f409fc63599bdd17d02e`, asset name hex `4e4558`, and script address `addr_test1wp0lm0kmeej9tkxplfsr9u9ehknz6e85p87xxkvmm5taqts8dmyxm`.
+
+| Action | Transaction or output reference |
+| --- | --- |
+| Initialize v2 sale | `f6f4818260b0cd1923436a3ceb61c6e6dcbf27043bbb55f4dd7f0ee415c16df7#0` |
+| Initial ContractsLibrary lock | `20824ae529b30f535e735904aed322825ee1e0a4bf94230386b54cc9f97b3274#0` |
+| Partial beneficiary claim | `560bc165b23d396149cf536212b57987ab3d2b8743e2e1e048494854b6a1a363` |
+| Final beneficiary claim | `6bfc0cbe957e562f408d40c85043354da58bce989e6e4f8a6d64a6203cb4bcfb` |
+| Locker recovery on separate allocation | `ce2b4db1eeebb3b34087cada405416df72f894d1ab04fbf88e817d22ff9d3ee8` |
+| Third-party settlement | `965ac7006abf96a46202a6242fa0f5f31475a09b69b9467f78e31a0569274839` |
+| Third-party refund submitted outside NEXUM | `769880ce03a6846b5b2216a386ff6a96b2c253dafa5ccf8f0a46111ecc789fa8` |
 
 ## Current evidence
 
