@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import type { ChainName, ProjectDescription, SaleTerms, VestingTerms } from "../domain";
+import type { ChainName, Position, ProjectDescription, SaleTerms, VestingTerms } from "../domain";
 
 let connection: DatabaseSync | undefined;
 
@@ -47,7 +47,13 @@ function db() {
     CREATE INDEX IF NOT EXISTS projects_owner ON projects(owner, network);
     CREATE INDEX IF NOT EXISTS tx_owner ON transactions(owner, network, status);
     CREATE INDEX IF NOT EXISTS credits_buyer ON credits(buyer);
+    CREATE TABLE IF NOT EXISTS positions (
+      network TEXT NOT NULL, sale_id TEXT NOT NULL, receipt TEXT NOT NULL, buyer TEXT NOT NULL, snapshot TEXT NOT NULL,
+      PRIMARY KEY (network, sale_id, receipt)
+    );
+    CREATE INDEX IF NOT EXISTS position_buyer ON positions(network, buyer);
   `);
+  migrateTransactions(database);
   connection = database;
   return database;
 }
@@ -124,6 +130,11 @@ export function publishedProjects(network: ChainName) {
   return (db().prepare(`${projectsSelect} WHERE published = 1 AND network = ? ORDER BY updated DESC LIMIT 30`).all(network) as unknown as ProjectRow[]).map(projectFrom);
 }
 
+export function beneficiaryProjects(network: ChainName, address: string) {
+  return (db().prepare(`${projectsSelect} WHERE network = ? AND vesting_tx IS NOT NULL AND json_extract(vesting,'$.beneficiary') = ?
+    ORDER BY updated DESC LIMIT 30`).all(network, address) as unknown as ProjectRow[]).map(projectFrom);
+}
+
 export function projectForLaunch(id: string, published = true) {
   const row = db().prepare(`${projectsSelect} WHERE launch_id = ? ${published ? "AND published = 1" : ""}`).get(id) as ProjectRow | undefined;
   return row && projectFrom(row);
@@ -146,7 +157,7 @@ export function linkMint(id: string, launch: string, tx: string) {
 }
 
 export function linkVesting(id: string, tx: string, index: number) {
-  db().prepare("UPDATE projects SET vesting_tx = ?, vesting_index = ?, updated = ? WHERE id = ?")
+  db().prepare("UPDATE projects SET vesting_tx = ?, vesting_index = ?, updated = ? WHERE id = ? AND vesting_tx IS NULL")
     .run(tx, index, Date.now(), id);
 }
 
@@ -181,8 +192,12 @@ export interface IntentEvidence {
   campaignPoints?: number;
   principal?: string;
   lots?: string;
+  requiredKeys?: string[];
   output?: { index: number; address: string; unit?: string; quantity?: string; lovelace?: string; datum?: string };
 }
+
+export type IntentStatus = "prepared" | "submitting" | "uncertain" | "submitted" | "confirmed" | "rejected" | "expired" | "unknown";
+export type Observation = "pending" | "indexed" | "missing" | "unavailable" | "mismatch" | "rolled-back";
 
 export interface Intent {
   id: string;
@@ -193,21 +208,57 @@ export interface Intent {
   cbor: string;
   evidence: IntentEvidence;
   expires: number;
-  status: "prepared" | "submitting" | "submitted" | "confirmed" | "failed";
+  status: IntentStatus;
+  ledgerStart: number | null;
+  ledgerEnd: number | null;
+  signed: string | null;
+  submittedAt: number | null;
+  observation: Observation | null;
+  observedAt: number | null;
+  confirmedSlot: number | null;
 }
 
 type IntentRow = Omit<Intent, "evidence"> & { evidence: string };
-const intentsSelect = "SELECT id, txhash as hash, network, owner, action, unsigned as cbor, evidence, expires, status FROM transactions";
+const intentsSelect = `SELECT id, txhash as hash, network, owner, action, unsigned as cbor, evidence, expires, phase as status,
+  ledger_start as ledgerStart, ledger_end as ledgerEnd, signed, submitted_at as submittedAt, observation, observed_at as observedAt,
+  confirmed_slot as confirmedSlot FROM transactions`;
+
+// Extend the alpha.2 table in place. Its original CHECK constraint and rows remain readable.
+export function migrateTransactions(database: DatabaseSync) {
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const columns = new Set(database.prepare("PRAGMA table_info(transactions)").all().map(({ name }) => name));
+    for (const definition of ["phase TEXT", "ledger_start INTEGER", "ledger_end INTEGER", "signed TEXT", "submitted_at INTEGER",
+      "lease_until INTEGER", "lease_token TEXT", "operation_key TEXT", "observation TEXT", "observed_at INTEGER", "confirmed_slot INTEGER"]) {
+      if (!columns.has(definition.split(" ")[0])) database.exec("ALTER TABLE transactions ADD COLUMN " + definition);
+    }
+    database.exec(`UPDATE transactions SET confirmed_slot = -1 WHERE phase IS NULL AND status = 'confirmed';
+      UPDATE transactions SET phase = CASE status
+      WHEN 'submitting' THEN 'uncertain' WHEN 'failed' THEN 'unknown' ELSE status END WHERE phase IS NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS tx_single_project_operation ON transactions(operation_key)
+        WHERE operation_key IS NOT NULL AND phase IN ('prepared','submitting','uncertain','submitted','confirmed','unknown');
+      CREATE INDEX IF NOT EXISTS tx_operation_lookup ON transactions(action, json_extract(evidence,'$.projectId'));
+      CREATE INDEX IF NOT EXISTS tx_receipt_lookup ON transactions(network, json_extract(evidence,'$.saleId'), json_extract(evidence,'$.receipt'));
+      COMMIT;`);
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
 
 function intentFrom(row?: IntentRow) {
   return row ? { ...row, evidence: JSON.parse(row.evidence) as IntentEvidence } : undefined;
 }
 
-export function saveIntent(input: Omit<Intent, "id" | "status">) {
+export function saveIntent(input: Pick<Intent, "hash" | "network" | "owner" | "action" | "cbor" | "evidence" | "expires" | "ledgerStart" | "ledgerEnd">) {
   const id = opaque();
-  db().prepare("DELETE FROM transactions WHERE status = 'prepared' AND expires < ?").run(Date.now());
-  db().prepare("INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'prepared')")
-    .run(id, input.hash, input.network, input.owner, input.action, input.cbor, JSON.stringify(input.evidence), input.expires);
+  const operation = input.evidence.projectId && ["initialize", "vesting-lock"].includes(input.action)
+    ? [input.network, input.evidence.projectId, input.action].join(":") : null;
+  db().prepare("DELETE FROM transactions WHERE phase = 'prepared' AND expires < ?").run(Date.now());
+  const written = db().prepare(`INSERT INTO transactions (id, txhash, network, owner, action, unsigned, evidence, expires, status, phase, ledger_start, ledger_end, operation_key)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'prepared', 'prepared', ?, ?, ?) ON CONFLICT DO NOTHING`)
+    .run(id, input.hash, input.network, input.owner, input.action, input.cbor, JSON.stringify(input.evidence), input.expires, input.ledgerStart, input.ledgerEnd, operation);
+  if (written.changes !== 1) return;
   return id;
 }
 
@@ -220,26 +271,86 @@ export function intentByHash(hash: string) {
 }
 
 export function discardReview(id: string) {
-  db().prepare("DELETE FROM transactions WHERE id = ? AND status = 'prepared'").run(id);
+  db().prepare("DELETE FROM transactions WHERE id = ? AND phase = 'prepared'").run(id);
 }
 
-export function pendingProjectIntent(project: string, action: string) {
-  return Boolean(db().prepare(`SELECT 1 FROM transactions WHERE json_extract(evidence,'$.projectId') = ? AND action = ?
-    AND (status IN ('submitting','submitted') OR (status = 'prepared' AND expires > ?)) LIMIT 1`).get(project, action, Date.now()));
+export function pendingProjectIntents(project: string, action: string) {
+  return (db().prepare(`${intentsSelect} WHERE json_extract(evidence,'$.projectId') = ? AND action = ?
+    AND (phase IN ('submitting','uncertain','submitted','confirmed','unknown') OR (phase = 'prepared' AND expires > ?))
+    ORDER BY rowid DESC LIMIT 10`).all(project, action, Date.now()) as unknown as IntentRow[]).map((row) => intentFrom(row)!);
 }
 
-export function markSubmitting(id: string) {
-  return db().prepare("UPDATE transactions SET status = 'submitting' WHERE id = ? AND status = 'prepared' AND expires >= ?")
-    .run(id, Date.now()).changes === 1;
+export function acquireSubmission(id: string, signed?: string, now = Date.now(), leaseMs = 30_000) {
+  const lease = opaque();
+  const result = db().prepare(`UPDATE transactions SET phase = 'submitting', signed = COALESCE(signed, ?),
+      submitted_at = COALESCE(submitted_at, ?), lease_until = ?, lease_token = ?
+    WHERE id = ? AND (lease_until IS NULL OR lease_until <= ?)
+      AND ((phase = 'prepared' AND expires > ? AND ? IS NOT NULL)
+           OR (phase IN ('submitting','uncertain','submitted','unknown') AND signed IS NOT NULL))
+    RETURNING signed`).get(signed ?? null, now, now + leaseMs, lease, id, now, now, signed ?? null) as { signed: string } | undefined;
+  return result && { ...result, lease };
 }
 
-export function updateIntent(id: string, status: Intent["status"]) {
-  db().prepare("UPDATE transactions SET status = ? WHERE id = ? AND status != 'confirmed'").run(status, id);
+export function finishSubmission(id: string, lease: string, status: "submitted" | "uncertain" | "rejected") {
+  return db().prepare(`UPDATE transactions SET phase = ?, lease_until = NULL, lease_token = NULL,
+      signed = CASE WHEN ? = 'rejected' THEN NULL ELSE signed END
+    WHERE id = ? AND lease_token = ? AND phase = 'submitting'`)
+    .run(status, status, id, lease).changes === 1;
+}
+
+export function recordObservation(intent: Intent, status: IntentStatus, observation: Observation, confirmedSlot?: number) {
+  return db().prepare(`UPDATE transactions SET phase = ?, observation = ?, observed_at = ?, confirmed_slot = COALESCE(?, confirmed_slot),
+    signed = CASE WHEN ? IN ('expired','rejected') THEN NULL ELSE signed END,
+    lease_until = CASE WHEN ? IN ('expired','confirmed','rejected') THEN NULL ELSE lease_until END,
+    lease_token = CASE WHEN ? IN ('expired','confirmed','rejected') THEN NULL ELSE lease_token END
+    WHERE id = ? AND (phase = ? OR ? = 'confirmed')
+      AND (? NOT IN ('expired','rejected') OR lease_until IS NULL OR lease_until <= ?)`)
+    .run(status, observation, Date.now(), confirmedSlot ?? null, status, status, status, intent.id, intent.status, status, status, Date.now()).changes === 1;
+}
+
+export function commitConfirmation(intent: Intent, slot: number, tip: number, outputIndex: number) {
+  const database = db();
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    if (recordObservation(intent, "confirmed", "indexed", slot)) {
+      const { projectId, saleId } = intent.evidence;
+      if (intent.action === "initialize" && projectId && saleId) linkMint(projectId, saleId, intent.hash);
+      if (intent.action === "vesting-lock" && projectId) linkVesting(projectId, intent.hash, outputIndex);
+      if (intent.action === "contribute") credit(intent);
+      if (intent.ledgerEnd !== null && tip >= intent.ledgerEnd) database.prepare("UPDATE transactions SET signed = NULL WHERE id = ?").run(intent.id);
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function userIntents(address: string, network: ChainName) {
-  return (db().prepare(`${intentsSelect} WHERE owner = ? AND network = ? AND status IN ('submitting','submitted','confirmed') ORDER BY rowid DESC LIMIT 100`)
+  return (db().prepare(`${intentsSelect} WHERE owner = ? AND network = ? AND phase != 'prepared' ORDER BY rowid DESC LIMIT 100`)
     .all(address, network) as unknown as IntentRow[]).map((row) => intentFrom(row)!);
+}
+
+export function contributionIntent(network: ChainName, sale: string, receipt: string) {
+  return intentFrom(db().prepare(`${intentsSelect} WHERE network = ? AND action = 'contribute' AND phase != 'prepared'
+    AND json_extract(evidence,'$.saleId') = ? AND json_extract(evidence,'$.receipt') = ? ORDER BY rowid DESC LIMIT 1`)
+    .get(network, sale, receipt) as IntentRow | undefined);
+}
+
+export function readPositionSnapshot(network: ChainName, sale: string, receipt: string) {
+  const row = db().prepare("SELECT snapshot FROM positions WHERE network = ? AND sale_id = ? AND receipt = ?").get(network, sale, receipt);
+  return row && JSON.parse(String(row.snapshot)) as Position;
+}
+
+export function savePositionSnapshot(network: ChainName, position: Position) {
+  db().prepare(`INSERT INTO positions (network, sale_id, receipt, buyer, snapshot) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(network, sale_id, receipt) DO UPDATE SET snapshot = excluded.snapshot, buyer = excluded.buyer`)
+    .run(network, position.launchId, position.receipt, position.buyer, JSON.stringify(position));
+}
+
+export function buyerPositionSnapshots(network: ChainName, buyer: string) {
+  return db().prepare("SELECT snapshot FROM positions WHERE network = ? AND buyer = ? ORDER BY rowid DESC LIMIT 40")
+    .all(network, buyer).map(({ snapshot }) => JSON.parse(String(snapshot)) as Position);
 }
 
 export interface Credit { network: ChainName; hash: string; receipt: string; campaign: string; buyer: string; principal: string; points: number }

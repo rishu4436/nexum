@@ -1,0 +1,163 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const chain = vi.hoisted(() => ({
+  name: "yaci", slot: 200, provider: { get: vi.fn(), fetchUTxOs: vi.fn(), submitTx: vi.fn() },
+}));
+vi.mock("server-only", () => ({}));
+vi.mock("./chain", () => ({ getChain: async () => chain }));
+
+import { acquireSubmission, finishSubmission, intentById, migrateTransactions, pendingProjectIntents, saveIntent } from "./db";
+import { confirmTransaction, retryTransaction, submitTransaction } from "./transactions";
+import type { Chain } from "./chain";
+
+process.env.NEXUM_DATA_DIR = mkdtempSync(join(tmpdir(), "nexum-recovery-"));
+const chainContext = chain as unknown as Chain;
+let next = 0;
+const hashFor = () => (++next).toString(16).padStart(64, "0");
+
+function prepared(expires = Date.now() + 10_000, ledgerEnd: number | null = 400, projectId = hashFor()) {
+  const hash = hashFor();
+  const id = saveIntent({ hash, network: "yaci", owner: "owner", action: "initialize", cbor: "a0", expires, ledgerStart: 1, ledgerEnd,
+    evidence: { projectId, output: { address: "target", index: 0, lovelace: "8" } } })!;
+  return intentById(id)!;
+}
+
+function pending(ledgerEnd: number | null = 400) {
+  const review = prepared(Date.now() + 10_000, ledgerEnd);
+  const lease = acquireSubmission(review.id, "84cafe")!;
+  finishSubmission(review.id, lease.lease, "uncertain");
+  return intentById(review.id)!;
+}
+
+function index(hash: string) {
+  chain.provider.get.mockResolvedValue({ hash, slot: 201, valid_contract: true });
+  chain.provider.fetchUTxOs.mockResolvedValue([{ input: { outputIndex: 0 }, output: { address: "target", amount: [{ unit: "lovelace", quantity: "8" }] } }]);
+}
+
+beforeEach(() => {
+  chain.slot = 200;
+  chain.provider.get.mockReset().mockRejectedValue({ status_code: 404 });
+  chain.provider.fetchUTxOs.mockReset();
+  chain.provider.submitTx.mockReset();
+});
+
+describe("submissions with SQLite and a controlled provider", () => {
+  it("reconciles acceptance after the HTTP response was lost", async () => {
+    const intent = pending();
+    index(intent.hash);
+    expect(await retryTransaction(intent)).toMatchObject({ status: "confirmed", observation: "indexed" });
+    expect(chain.provider.submitTx).not.toHaveBeenCalled();
+  });
+
+  it("retries the identical signed bytes and the stable hash after an unaccepted timeout", async () => {
+    const intent = pending();
+    chain.provider.submitTx.mockRejectedValueOnce(new Error("Timeout")).mockResolvedValueOnce(intent.hash);
+    expect(await retryTransaction(intent)).toMatchObject({ hash: intent.hash, status: "uncertain" });
+    expect(await retryTransaction(intentById(intent.id)!)).toMatchObject({ hash: intent.hash, status: "submitted" });
+    expect(chain.provider.submitTx.mock.calls).toEqual([["84cafe"], ["84cafe"]]);
+  });
+
+  it("releases a definitively invalid operation after checking its original hash", async () => {
+    const intent = pending();
+    chain.provider.submitTx.mockRejectedValue({ status: 400, message: "MissingVKeyWitnesses" });
+    expect(await retryTransaction(intent)).toMatchObject({ status: "rejected" });
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toEqual([]);
+    expect(prepared(Date.now() + 1000, 500, intent.evidence.projectId).id).toBeTruthy();
+  });
+
+  it("keeps signed work locked after application expiry and releases it after verified ledger expiry", async () => {
+    const now = Date.now();
+    const review = prepared(now + 40);
+    const lease = acquireSubmission(review.id, "84cafe", now)!;
+    finishSubmission(review.id, lease.lease, "uncertain");
+    await new Promise((done) => setTimeout(done, 55));
+    const intent = intentById(review.id)!;
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "uncertain" });
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toHaveLength(1);
+    chain.slot = 425;
+    expect(await confirmTransaction(chainContext, intentById(intent.id)!)).toMatchObject({ status: "expired" });
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toEqual([]);
+  });
+
+  it("uses a fenced lease and the existing SQLite bytes after interruption", async () => {
+    const review = prepared();
+    const now = Date.now();
+    const first = acquireSubmission(review.id, "84cafe", now, 50)!;
+    expect(acquireSubmission(review.id, "84bbbb", now + 1)).toBeUndefined();
+    const retry = acquireSubmission(review.id, "84bbbb", now + 51)!;
+    expect(retry.signed).toBe(first.signed);
+    expect(finishSubmission(review.id, first.lease, "submitted")).toBe(false);
+    expect(finishSubmission(review.id, retry.lease, "uncertain")).toBe(true);
+  });
+
+  it("does not allow concurrent delivery or a second project operation", async () => {
+    const intent = pending();
+    const duplicate = saveIntent({ ...intent, hash: hashFor() });
+    expect(duplicate).toBeUndefined();
+    chain.provider.submitTx.mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done, 25));
+      return intent.hash;
+    });
+    await Promise.all([retryTransaction(intent), retryTransaction(intent)]);
+    expect(chain.provider.submitTx).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps two intentionally equal buyer contributions as distinct operations", () => {
+    const review = prepared();
+    const first = saveIntent({ ...review, hash: hashFor(), action: "contribute", evidence: { lots: "2", principal: "4000000" } });
+    const second = saveIntent({ ...review, hash: hashFor(), action: "contribute", evidence: { lots: "2", principal: "4000000" } });
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(first).not.toBe(second);
+  });
+
+  it("does not lock a draft when a witness set has no valid witness", async () => {
+    const review = prepared();
+    await expect(submitTransaction({ id: review.id, witnesses: "a0" })).rejects.toMatchObject({ status: 400 });
+    expect(intentById(review.id)).toMatchObject({ status: "prepared", signed: null });
+    expect(chain.provider.submitTx).not.toHaveBeenCalled();
+  });
+
+  it("retains a rollback and a legacy transaction without manufacturing an expiry", async () => {
+    const confirmed = pending();
+    index(confirmed.hash);
+    await confirmTransaction(chainContext, confirmed);
+    chain.provider.get.mockRejectedValue({ status_code: 404 });
+    chain.slot = 1000;
+    expect(await confirmTransaction(chainContext, intentById(confirmed.id)!)).toMatchObject({ status: "unknown", observation: "rolled-back" });
+    expect(pendingProjectIntents(confirmed.evidence.projectId!, "initialize")).toHaveLength(1);
+    const legacy = pending(null);
+    expect(await confirmTransaction(chainContext, legacy)).toMatchObject({ status: "uncertain" });
+  });
+
+  it("distinguishes provider unavailability from rejection or expiry", async () => {
+    const intent = pending();
+    chain.slot = 1000;
+    chain.provider.get.mockRejectedValue({ status: 503 });
+    expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain", observation: "unavailable" });
+    expect(chain.provider.submitTx).not.toHaveBeenCalled();
+  });
+});
+
+it("migrates an alpha.2 database in place without losing projects, sessions, credits, or transaction bytes", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`CREATE TABLE transactions (
+      id TEXT PRIMARY KEY, txhash TEXT UNIQUE NOT NULL, network TEXT NOT NULL, owner TEXT NOT NULL, action TEXT NOT NULL, unsigned TEXT NOT NULL,
+      evidence TEXT NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('prepared','submitting','submitted','confirmed','failed'))
+    );
+    INSERT INTO transactions VALUES ('review','hash','yaci','owner','initialize','old-body','{"projectId":"project"}',20,'submitting');
+    CREATE TABLE projects (id TEXT); INSERT INTO projects VALUES ('project');
+    CREATE TABLE sessions (token TEXT); INSERT INTO sessions VALUES ('session');
+    CREATE TABLE credits (txhash TEXT); INSERT INTO credits VALUES ('hash');`);
+  migrateTransactions(db);
+  migrateTransactions(db);
+  expect(db.prepare("SELECT phase, ledger_end, unsigned FROM transactions").get()).toMatchObject({
+    phase: "uncertain", ledger_end: null, unsigned: "old-body",
+  });
+  for (const table of ["projects", "sessions", "credits"]) expect(db.prepare("SELECT COUNT(*) AS total FROM " + table).get()).toMatchObject({ total: 1 });
+  db.close();
+});

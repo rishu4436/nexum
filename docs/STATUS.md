@@ -2,6 +2,19 @@
 
 Current version is listed in [VERSION](../VERSION). See [CHANGELOG.md](../CHANGELOG.md) for completed changes and the milestones below for remaining release work.
 
+## Alpha.3 branch verification
+
+| Issue | Implementation and verification seam |
+| --- | --- |
+| Wallet integration | [One CIP-30 adapter](../frontend/src/lib/wallet.ts) handles NuFi Google and extension discovery. App, Studio, Portfolio and checkout use the same wallet session and transaction routes. See the [wallet compatibility matrix](PREPROD.md#wallet-evidence). |
+| Recovery and migration | [SQLite lease and migration](../frontend/src/lib/server/db.ts), [submission reconciliation](../frontend/src/lib/server/transactions.ts) and [controlled-provider regressions](../frontend/src/lib/server/recovery.test.ts). |
+| Vesting and Portfolio | [Spend lineage](../frontend/src/lib/server/chain-evidence.ts), [receipt snapshots and payouts](../frontend/src/lib/server/positions.ts), and [beneficiary actions](../frontend/src/components/consumer.tsx). |
+| On-chain payout validation | A malformed treasury credential failed a focused regression at the reviewed baseline. New sales use the hardening in [v2](../on-chain/validators/protected_sale.ak). Existing IDs keep their policy and address through the [frozen v1 artifact](../blueprint/legacy/README.md). |
+| Mobile, embed and Demo/Live | [Public and mobile browser journeys](../frontend/tests/app.browser.spec.ts) and the [local CIP-30 bridge journey](../frontend/tests/yaci-wallet.browser.spec.ts). |
+| CI and audit | [Integration workflow](../.github/workflows/check.yml) exercises the production app on a connected Yaci chain and reports full and production-only npm audits. |
+
+Alpha.3 stays pending until funded Preprod wallets produce public transaction evidence under NuFi Google and the extension verification targets. Host-origin approval, provider access, interactive user signing, wallet versions and device coverage belong in the [Preprod record](PREPROD.md).
+
 ## Current evidence
 
 | Area | Status on 2026-12-11 | Evidence or blocker |

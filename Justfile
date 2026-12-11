@@ -51,6 +51,15 @@ test-frontend:
     npm --prefix frontend run typecheck
     npm --prefix frontend run test
 
+verify-app:
+    npm --prefix off-chain ci --no-audit --no-fund
+    just build
+    just test-on-chain
+    npm --prefix frontend ci --no-audit --no-fund
+    just test-frontend
+    NEXT_TELEMETRY_DISABLED=1 npm --prefix frontend run build
+    CARDANO_INIT_REQUIRE_DEVNET=1 NEXUM_FULL_APP=1 just test-integration
+
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean

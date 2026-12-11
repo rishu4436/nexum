@@ -8,7 +8,8 @@ import {
   ProtectedSale, readTeamVesting, resolveYaciNetwork, teamVestingAddress, teamVestingProgress,
 } from "nexum-off-chain";
 
-import { chainName, formatAda, formatUnits, parseLaunchId, statusAt, type ChainName, type Launch, type PassportClaim } from "../domain";
+import { chainName, formatAda, formatUnits, parseLaunchId, statusAt, type BeneficiaryVesting, type ChainName, type Launch, type PassportClaim } from "../domain";
+import { indexedSpend, spendRedeemer } from "./chain-evidence";
 import { type Project, projectForLaunch } from "./db";
 import { HttpError } from "./http";
 
@@ -18,6 +19,7 @@ export interface Chain {
   provider: Provider;
   network: NetworkInput;
   now: number;
+  slot: number;
 }
 
 export function configuredNetwork() {
@@ -43,10 +45,11 @@ export function providerConfigured() {
 async function chainClock(provider: Provider) {
   const block = await provider.get("blocks/latest");
   const now = Number(block?.time) * 1000;
-  if (!Number.isSafeInteger(now) || now <= 0 || Math.abs(Date.now() - now) > 180_000) {
+  const slot = Number(block?.slot);
+  if (!Number.isSafeInteger(now) || now <= 0 || !Number.isSafeInteger(slot) || slot < 0 || Math.abs(Date.now() - now) > 180_000) {
     throw new HttpError(503, "The configured chain index is stale");
   }
-  return now;
+  return { now, slot };
 }
 
 export async function getChain(): Promise<Chain> {
@@ -57,20 +60,20 @@ export async function getChain(): Promise<Chain> {
       const url = loopback(process.env.YACI_INDEXER_URL || "http://localhost:8080/api/v1/");
       const adminUrl = loopback(process.env.YACI_ADMIN_URL || "http://localhost:10000");
       const provider = new YaciProvider(url, adminUrl);
-      const [network, now] = await Promise.all([
+      const [network, clock] = await Promise.all([
         resolveYaciNetwork(provider),
         chainClock(provider),
       ]);
-      return { name, provider, network, now };
+      return { name, provider, network, ...clock };
     }
 
     const key = process.env.CARDANO_PROVIDER_API_KEY!.trim();
     const provider = new BlockfrostProvider(process.env.CARDANO_PROVIDER === "demeter"
       ? `https://${key}.cardano-preprod.blockfrost-m1.demeter.run/api/v0`
       : key);
-    const [genesis, now] = await Promise.all([provider.get("genesis"), chainClock(provider)]);
+    const [genesis, clock] = await Promise.all([provider.get("genesis"), chainClock(provider)]);
     if (Number(genesis?.network_magic) !== 1) throw new HttpError(503, "The configured index does not identify as Cardano Preprod");
-    return { name, provider, network: "preprod", now };
+    return { name, provider, network: "preprod", ...clock };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     throw new HttpError(503, "The configured Cardano provider is unavailable");
@@ -80,9 +83,9 @@ export async function getChain(): Promise<Chain> {
 const readOnlyWallet: TxWallet = { getChangeAddress: async () => { throw new Error("Wallet required for a transaction"); } };
 
 export function saleAt(chain: Chain, id: string, wallet = readOnlyWallet) {
-  const { network, anchor } = parseLaunchId(id);
+  const { network, anchor, version } = parseLaunchId(id);
   if (network !== chain.name) throw new HttpError(409, "Sale belongs to a different Cardano network");
-  return new ProtectedSale({ anchor, wallet, network: chain.network, provider: chain.provider });
+  return new ProtectedSale({ anchor, version, wallet, network: chain.network, provider: chain.provider });
 }
 
 export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: string[]) {
@@ -91,7 +94,7 @@ export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: 
   const walletOutputs = cip30Utxos.map((data) => toMeshUtxo(data));
   const addresses = [...new Set(walletOutputs.map((utxo) => utxo.output.address))];
   if (!addresses.length) throw new HttpError(409, "The wallet has no UTxOs to verify on the selected network");
-  if (addresses.length > 12) throw new HttpError(400, "Use a funded wallet account with at most 12 active payment addresses");
+  if (addresses.length > 30) throw new HttpError(400, "Use a wallet account with at most 30 active payment addresses. No inputs were discarded.");
   for (const walletAddress of addresses) {
     const credentials = deserializeAddress(walletAddress);
     const sameStake = Boolean(change.stakeCredentialHash) && credentials.stakeCredentialHash === change.stakeCredentialHash;
@@ -110,7 +113,8 @@ export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: 
 
 export async function publishedVesting(chain: Chain, project: Project, unit: string) {
   if (!project.vestingTx || project.vestingIndex === null || !project.vesting) return;
-  const outputs = await chain.provider.fetchUTxOs(project.vestingTx);
+  const [outputs, details] = await Promise.all([chain.provider.fetchUTxOs(project.vestingTx), chain.provider.get("txs/" + project.vestingTx)]);
+  if (details?.hash !== project.vestingTx || details.valid_contract === false) return;
   const original = outputs.find((utxo) => utxo.input.outputIndex === project.vestingIndex && utxo.output.address === teamVestingAddress());
   if (!original?.output.plutusData) return;
   const datum = readTeamVesting(original);
@@ -118,11 +122,61 @@ export async function publishedVesting(chain: Chain, project: Project, unit: str
   if (datum.beneficiary.kind !== "key" || datum.beneficiary.hash !== deserializeAddress(planned.beneficiary).pubKeyHash ||
       datum.locker.kind !== "key" || datum.locker.hash !== deserializeAddress(project.owner).pubKeyHash ||
       datum.startTime !== planned.startsAt || datum.endTime !== planned.endsAt || datum.recoveryTime !== planned.recoveryAt ||
-      datum.vesting.length !== 1 || datum.vesting[0].policyId + datum.vesting[0].assetName !== unit || datum.vesting[0].total !== BigInt(planned.units)) {
+      datum.vesting.length !== 1 || datum.vesting[0].policyId + datum.vesting[0].assetName !== unit || datum.vesting[0].total !== BigInt(planned.units) ||
+      original.output.amount.find((asset) => asset.unit === unit)?.quantity !== planned.units) {
     throw new HttpError(409, "Observed vesting terms differ from the project schedule");
   }
-  const open = (await chain.provider.fetchAddressUTxOs(teamVestingAddress(), unit)).filter((utxo) => utxo.output.plutusData === original.output.plutusData);
-  return { original, datum, current: open.length === 1 ? open[0] : undefined, ambiguous: open.length > 1 };
+  let cursor = original;
+  const unavailable = { original, datum, status: "unavailable" as const, current: undefined, resolutionHash: undefined };
+  try {
+    for (let hops = 0; hops < 16; hops++) {
+      const spend = await indexedSpend(chain, cursor, unit);
+      if (spend.state === "unspent") return { ...unavailable, status: "active" as const, current: spend.output };
+      if (spend.state !== "spent") return unavailable;
+      const action = await spendRedeemer(chain, spend.hash, cursor.input);
+      if (!action || (action.constructor !== 0 && action.constructor !== 1)) return unavailable;
+      if (action.constructor === 1) {
+        return action.validFrom >= datum.recoveryTime ? { ...unavailable, status: "recovered" as const, resolutionHash: spend.hash } : unavailable;
+      }
+      const progress = teamVestingProgress(datum, cursor, action.validFrom)[0];
+      const required = progress.remaining - progress.claimable;
+      if (required === 0n) return { ...unavailable, status: "claimed" as const, resolutionHash: spend.hash };
+      const spendOutputs = await chain.provider.fetchUTxOs(spend.hash);
+      const initialDatum = JSON.stringify(datum, (_, value) => typeof value === "bigint" ? value.toString() : value);
+      const candidates = spendOutputs.filter((utxo) => {
+        const output = utxo.output;
+        const units = BigInt(output.amount.find((asset) => asset.unit === unit)?.quantity ?? "0");
+        if (output.address !== teamVestingAddress() || !output.plutusData || units < required || units > progress.remaining) return false;
+        try { return JSON.stringify(readTeamVesting(utxo), (_, value) => typeof value === "bigint" ? value.toString() : value) === initialDatum; }
+        catch { return false; }
+      });
+      if (candidates.length !== 1) return unavailable;
+      cursor = candidates[0];
+    }
+  } catch { /* Return the verified initial lock separately from an unavailable continuation. */ }
+  return unavailable;
+}
+
+export async function beneficiaryVesting(chain: Chain | null, project: Project): Promise<BeneficiaryVesting | undefined> {
+  if (!project.launchId || !project.vesting || !project.vestingTx || project.vestingIndex === null) return;
+  const plan = project.vesting;
+  const empty = { launchId: project.launchId, originalHash: project.vestingTx, originalIndex: project.vestingIndex,
+    name: project.metadata.name, beneficiary: plan.beneficiary, allocation: plan.units, startsAt: plan.startsAt, endsAt: plan.endsAt,
+    recoveryAt: plan.recoveryAt, policyId: "", assetNameHex: "", remaining: null, claimable: null, status: "unavailable" as const };
+  if (!chain) return empty;
+  try {
+    const sale = saleAt(chain, project.launchId);
+    const { state } = await sale.readState();
+    const { tokenNameHex } = state.terms;
+    const linked = await publishedVesting(chain, project, sale.policyId + tokenNameHex);
+    const identified = { ...empty, policyId: sale.policyId, assetNameHex: tokenNameHex };
+    if (!linked || linked.status === "unavailable") return identified;
+    if (linked.status !== "active" || !linked.current) return { ...identified, status: linked.status === "recovered" ? "recovered" : "claimed",
+      resolutionHash: linked.resolutionHash, claimable: "0", remaining: "0" };
+    const progress = teamVestingProgress(linked.datum, linked.current, chain.now)[0];
+    return { ...identified, currentRef: linked.current.input.txHash + "#" + linked.current.input.outputIndex, remaining: progress.remaining.toString(), claimable: progress.claimable.toString(),
+      status: chain.now < plan.startsAt ? "not-started" : chain.now >= plan.endsAt ? "fully-vested" : "vesting" };
+  } catch { return empty; }
 }
 
 export async function readLaunch(chain: Chain, id: string, project = projectForLaunch(id)): Promise<Launch> {

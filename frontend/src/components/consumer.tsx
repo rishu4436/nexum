@@ -5,8 +5,8 @@ import { Activity, ArrowRight, Bookmark, ChartNoAxesCombined, ExternalLink, Gift
 import { useEffect, useRef, useState } from "react";
 
 import { demoResolve, readDemoLaunches } from "@/lib/demo";
-import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type Position } from "@/lib/domain";
-import { useApp, useData } from "./state";
+import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type BeneficiaryVesting, type Position, type TransactionObservation } from "@/lib/domain";
+import { api, useApp, useData } from "./state";
 import { Back, Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
 import { TransactionAction } from "./checkout";
 
@@ -44,7 +44,8 @@ export function Trade() {
   </>;
 }
 
-type WalletData = { assets: Record<string, string>; positions: Position[]; activity: { hash: string; action: string; status: string }[]; observedAt: number; network: string };
+type WalletData = { assets: Record<string, string> | null; positions: Position[]; vesting: BeneficiaryVesting[];
+  activity: { hash: string; action: string; status: string }[]; observedAt: number | null; network: string; availability: string };
 
 export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect: () => void }) {
   const app = useApp();
@@ -55,11 +56,19 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
   const result = useData<WalletData>(address && !app.demo ? `wallet/${address}` : null, app.revision);
   const assets = app.demo ? { lovelace: app.demo.balance, ...app.demo.tokens } : result.data?.assets;
   const positions = app.demo?.positions ?? result.data?.positions ?? [];
+  const refresh = app.refresh;
+  const pending = positions.some(({ status }) => status === "pending");
+  useEffect(() => {
+    if (!address || !pending) return;
+    const timer = window.setInterval(refresh, 8000);
+    return () => window.clearInterval(timer);
+  }, [address, pending, refresh]);
   const entries = Object.entries(assets ?? {}).filter(([, value]) => BigInt(value) !== 0n);
   return <><Heading title={tracker ? "Address tracker" : "Portfolio"} subtitle={tracker ? "Read balances for one public payment address." : "See balances, escrow positions, completed claims, and refunds."}>
     <div className="row wrap"><Link href={tracker ? "/portfolio" : "/portfolio/tracker"} className="button secondary">{tracker ? "My portfolio" : "Track address"}</Link><Link href="/positions" className="button secondary">Find receipt</Link><Link href="/portfolio/earn" className="button secondary">Earn <ArrowRight size={15} /></Link></div></Heading>
     {tracker && <form className="panel tracker-form row" onSubmit={(event) => { event.preventDefault(); const parsed = paymentAddress.safeParse(input.trim()); if (!parsed.success) setError("Enter a testnet payment address"); else { setError(""); setTracked(parsed.data); } }}><input aria-label="Testnet payment address" value={input} onChange={(event) => setInput(event.target.value)} placeholder="addr_test1…" required /><button className="button primary">Look up</button></form>}
     <ErrorNotice message={error || result.error} />
+    {result.data?.availability === "unavailable" && <div className="notice" role="status">Some chain evidence is unavailable. Known positions are shown with their last observed state. <button className="button secondary" onClick={refresh}>Refresh chain data</button></div>}
     {!tracker && !app.demo && !address ? <Empty title="Connect to see your positions" description="Balances are read from your selected test network."><button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button><button className="button secondary" onClick={app.enterDemo}>Try demo</button></Empty> : <>
       <div className="three-grid portfolio-stats"><section className="panel stack"><small className="muted">{app.demo ? "Virtual ADA" : "ADA balance"}</small><strong>{assets ? formatAda(assets.lovelace ?? "0") : "—"}</strong></section><section className="panel stack"><small className="muted">Positions</small><strong>{result.loading ? "—" : positions.length}</strong></section><section className="panel stack"><small className="muted">Token units</small><strong>{result.loading ? "—" : Math.max(0, entries.filter(([unit]) => unit !== "lovelace").length)}</strong></section></div>
       <section className="section panel stack"><h2>Positions</h2>{positions.length ? positions.map((position) => {
@@ -70,31 +79,52 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
           try { app.setDemo(demoResolve(app.demo, position.receipt, outcome)); }
           catch (cause) { setError(cause instanceof Error ? cause.message : "Simulation unavailable"); }
         }
-        return <article className="position row between wrap" key={position.receipt}><div className="stack tight"><Link className="text-link" href={`/launches/${position.launchId}`}>{launch?.name ?? shortId(position.launchId)}</Link><span className="muted small">{formatAda(position.principal)} principal · {position.lots} lots</span>{position.txHash && <Explorer tx={position.txHash} network={app.network} />}</div><Status value={position.status} />
+        return <article className="position row between wrap" key={position.launchId + ":" + position.receipt}><div className="stack tight"><Link className="text-link" href={`/launches/${position.launchId}`}>{launch?.name ?? shortId(position.launchId)}</Link><span className="muted small">{formatAda(position.principal)} principal · {position.lots} lots</span>{position.txHash && <Explorer tx={position.txHash} network={app.network} />}{!app.demo && <Link className="text-link small" href={"/positions/" + position.receipt + "?sale=" + position.launchId + (position.contributionHash ? "&tx=" + position.contributionHash : "")}>Receipt {shortId(position.receipt, 7)}</Link>}</div><div className="stack tight"><Status value={position.status} />{position.observation === "unavailable" && <small>Last known{position.observedAt ? " · " + new Date(position.observedAt).toLocaleTimeString() : ""}</small>}</div>
           {demoOpen && <div className="row wrap"><button className="button secondary" onClick={() => simulate("claimed")}>Simulate successful claim</button><button className="button secondary" onClick={() => simulate("refunded")}>Simulate failed-sale refund</button></div>}
-          {!tracker && !app.demo && ["claimable", "refundable"].includes(position.status) && <TransactionAction label={position.status === "claimable" ? "Claim tokens" : "Request refund"} request={{ action: position.status === "claimable" ? "settle" : "refund", saleId: position.launchId, receipt: position.receipt }} onConnect={onConnect} />}</article>;
-      }) : <p>{result.loading ? "Reading balance and positions…" : "No recorded contribution positions for this address."}</p>}</section>
+          {!tracker && !app.demo && position.observation === "verified" && ["claimable", "refundable"].includes(position.status) && <TransactionAction label={position.status === "claimable" ? "Claim tokens" : "Request refund"} request={{ action: position.status === "claimable" ? "settle" : "refund", saleId: position.launchId, receipt: position.receipt }} onConnect={onConnect} />}</article>;
+      }) : <p>{result.loading ? "Reading balance and positions…" : result.data?.availability === "unavailable" ? "No local positions are known while chain data is unavailable." : "No recorded contribution positions for this address."}</p>}</section>
+      {!app.demo && !tracker && <section className="section panel stack"><h2>Beneficiary vesting</h2>{result.data?.vesting.length ? result.data.vesting.map((vesting) => <VestingPosition key={vesting.originalHash + "#" + vesting.originalIndex} vesting={vesting} onConnect={onConnect} />) :
+        <p>{result.loading ? "Checking registered vesting locks…" : "No recorded vesting locks for this payment address."}</p>}</section>}
       {!app.demo && Boolean(result.data?.activity.length) && <section className="section panel stack"><h2>Transaction activity</h2>{result.data?.activity.slice(0, 15).map((entry) => <Link className="search-result" key={entry.hash} href={`/transactions/${entry.hash}`}><span className="row"><code>{shortId(entry.hash, 7)}</code><span>{entry.action.replaceAll("-", " ")}</span></span><Status value={entry.status} /></Link>)}</section>}
       <section className="section panel stack"><h2>Assets</h2>{entries.length ? <div className="table-scroll"><table><thead><tr><th>Asset unit</th><th>Balance</th></tr></thead><tbody>{entries.map(([unit, value]) => <tr key={unit}><td>{unit === "lovelace" ? "ADA" : app.demo ? unit : <Link className="text-link" title={unit} href={`/assets/${unit}`}>{shortId(unit)}</Link>}</td><td>{unit === "lovelace" ? formatAda(value) : formatUnits(value)}</td></tr>)}</tbody></table></div> : <p>No assets are available for this address.</p>}</section>
     </>}
   </>;
 }
 
-export function FindPosition({ id, sale, onConnect }: { id?: string; sale?: string; onConnect: () => void }) {
+function VestingPosition({ vesting, onConnect }: { vesting: BeneficiaryVesting; onConnect: () => void }) {
+  const app = useApp();
+  return <article className="soft-panel stack">
+    <div className="row between wrap"><Link className="text-link" href={"/launches/" + vesting.launchId}>{vesting.name}</Link><Status value={vesting.status} /></div>
+    <div className="data-grid"><div><small>Original units</small><strong>{formatUnits(vesting.allocation)}</strong></div><div><small>Remaining</small><strong>{vesting.remaining === null ? "Unavailable" : formatUnits(vesting.remaining)}</strong></div><div><small>Claimable now</small><strong>{vesting.claimable === null ? "Unavailable" : formatUnits(vesting.claimable)}</strong></div></div>
+    <p>Starts {new Date(vesting.startsAt).toLocaleString()} · Fully vested {new Date(vesting.endsAt).toLocaleString()} · Locker recovery {new Date(vesting.recoveryAt).toLocaleString()}</p>
+    <small>Beneficiary <code className="break">{vesting.beneficiary}</code></small>
+    {vesting.policyId && <small>Policy and asset <code className="break">{vesting.policyId}.{vesting.assetNameHex}</code></small>}
+    <span className="row wrap small">Initial lock <Explorer tx={vesting.originalHash} network={app.network} /> #{vesting.originalIndex}</span>
+    {vesting.resolutionHash && <span className="row wrap small">Resolution <Explorer tx={vesting.resolutionHash} network={app.network} /></span>}
+    {vesting.currentRef && BigInt(vesting.claimable ?? "0") > 0n && <TransactionAction label="Claim vested units" onConnect={onConnect} request={{ action: "vesting-claim", saleId: vesting.launchId, vestingRef: vesting.currentRef }} />}
+  </article>;
+}
+
+export function FindPosition({ id, sale, tx, onConnect }: { id?: string; sale?: string; tx?: string; onConnect: () => void }) {
   const app = useApp();
   const [receipt, setReceipt] = useState(id ?? "");
   const [launch, setLaunch] = useState(sale ?? "");
-  const [lookup, setLookup] = useState(id && sale ? { receipt: id, sale } : null);
+  const [creation, setCreation] = useState(tx ?? "");
+  const [lookup, setLookup] = useState(id && sale ? { receipt: id, sale, creation: tx ?? "" } : null);
   const [error, setError] = useState("");
-  const result = useData<Position>(!app.demo && lookup ? `positions/${encodeURIComponent(lookup.receipt)}?sale=${encodeURIComponent(lookup.sale)}` : null, app.revision);
+  const result = useData<Position>(!app.demo && lookup ? `positions/${encodeURIComponent(lookup.receipt)}?sale=${encodeURIComponent(lookup.sale)}${lookup.creation ? "&tx=" + encodeURIComponent(lookup.creation) : ""}` : null, app.revision);
   const position = result.data;
   return <><Back href="/portfolio" label="Portfolio" /><Heading title="Find a contribution receipt" subtitle="Read and resolve an on-chain position without needing the original project link or account history." />
     <form className="panel stack" onSubmit={(event) => {
       event.preventDefault();
       if (!hash.safeParse(receipt.trim()).success || !launchId.safeParse(launch.trim()).success) { setError("Enter the exact launch ID and receipt token name"); return; }
-      setError(""); setLookup({ receipt: receipt.trim(), sale: launch.trim() });
-    }}><label className="field">Launch ID<input value={launch} onChange={(event) => setLaunch(event.target.value)} required /></label><label className="field">Receipt token name<input value={receipt} onChange={(event) => setReceipt(event.target.value)} required /></label><button className="button primary" disabled={Boolean(app.demo)}>Find receipt</button>{app.demo && <p>Exit demo mode to look up a live receipt.</p>}<ErrorNotice message={error || result.error} /></form>
-    {position && <section className="section panel stack"><div className="row between"><h2>Authenticated receipt</h2><Status value={position.status} /></div><div className="row between"><span>Principal</span><strong>{formatAda(position.principal)}</strong></div><code className="break">{position.buyer}</code><p>When a sale has resolved, the transaction pays the address already bound to the receipt.</p>{position.status !== "locked" && <TransactionAction label={position.status === "claimable" ? "Review token claim" : "Review refund"} request={{ action: position.status === "claimable" ? "settle" : "refund", receipt: position.receipt, saleId: position.launchId }} onConnect={onConnect} />}</section>}
+      if (creation.trim() && !hash.safeParse(creation.trim()).success) { setError("Use the exact contribution transaction hash"); return; }
+      setError(""); setLookup({ receipt: receipt.trim(), sale: launch.trim(), creation: creation.trim() });
+    }}><label className="field">Launch ID<input value={launch} onChange={(event) => setLaunch(event.target.value)} required /></label><label className="field">Receipt token name<input value={receipt} onChange={(event) => setReceipt(event.target.value)} required /></label><label className="field">Original contribution transaction hash (optional)<input value={creation} onChange={(event) => setCreation(event.target.value)} /></label><button className="button primary" disabled={Boolean(app.demo)}>Find receipt</button>{app.demo && <p>Exit demo mode to look up a live receipt.</p>}<ErrorNotice message={error || result.error} /></form>
+    {position && <section className="section panel stack"><div className="row between"><h2>Receipt evidence</h2><Status value={position.status} /></div><div className="row between"><span>Principal</span><strong>{formatAda(position.principal)}</strong></div><code className="break">{position.buyer}</code>
+      {position.txHash && <Explorer tx={position.txHash} network={app.network} />}
+      {position.observation === "unavailable" && <p>Current chain evidence is unavailable. The last known status is shown.</p>}
+      <p>When a sale has resolved, the transaction pays the address already bound to the receipt.</p>{position.observation === "verified" && ["claimable", "refundable"].includes(position.status) && <TransactionAction label={position.status === "claimable" ? "Review token claim" : "Review refund"} request={{ action: position.status === "claimable" ? "settle" : "refund", receipt: position.receipt, saleId: position.launchId }} onConnect={onConnect} />}</section>}
   </>;
 }
 
@@ -188,8 +218,24 @@ function PriceHistory() {
 export function TrackTransaction({ id }: { id: string }) {
   const app = useApp();
   const [revision, setRevision] = useState(0);
+  const [retryError, setRetryError] = useState("");
+  const [busy, setBusy] = useState(false);
   const exists = hash.safeParse(id).success;
-  const { data, error, loading } = useData<{ hash: string; status: string; saleId?: string; receipt?: string }>(exists && !app.demo ? `transactions/${id}` : null, revision);
+  const { data, error, loading } = useData<TransactionObservation>(exists && !app.demo ? `transactions/${id}` : null, revision);
   useEffect(() => { const timer = setInterval(() => setRevision((value) => value + 1), 8000); return () => clearInterval(timer); }, []);
-  return <><Back href="/portfolio" label="Portfolio" /><Heading title="Transaction status" subtitle={shortId(id)} /><ErrorNotice message={error} /><section className="panel stack"><div className="row"><ShieldCheck className="accent" size={19} /><h2>Chain verification</h2>{data && <Status value={data.status} />}</div><p>{data?.status === "confirmed" ? "NEXUM observed the matching transaction outputs." : loading ? "Checking the selected network…" : "Waiting for indexed transaction evidence."}</p>{exists && <Explorer tx={id} network={app.network} />}{data?.saleId && <Link className="text-link" href={`/launches/${data.saleId}`}>Open sale <ArrowRight size={16} /></Link>}</section></>;
+  async function retry() {
+    setBusy(true); setRetryError("");
+    try { await api("transactions/retry", { hash: id }); setRevision((value) => value + 1); }
+    catch (cause) { setRetryError(cause instanceof Error ? cause.message : "The provider could not retry."); }
+    finally { setBusy(false); }
+  }
+  return <><Back href="/portfolio" label="Portfolio" /><Heading title="Transaction status" subtitle={shortId(id)} /><ErrorNotice message={error || retryError} /><section className="panel stack">
+    <div className="row wrap"><ShieldCheck className="accent" size={19} /><h2>Chain verification</h2>{data && <Status value={data.status} />}</div>
+    <p>{data?.status === "confirmed" ? "NEXUM observed the matching transaction outputs." : data?.status === "expired" || data?.status === "rejected" ? "The original operation ended. Return to the sale for a fresh review." : loading ? "Checking the selected network…" : "Waiting for indexed transaction evidence."}</p>
+    {data?.observation && <p className="small muted">Provider observation {data.observation}{data.observedAt ? " · " + new Date(data.observedAt).toLocaleString() : ""}</p>}
+    {exists && <><code className="break">{id}</code><Explorer tx={id} network={app.network} /></>}
+    {data?.canRetry && data.observation !== "unavailable" && <button className="button secondary" disabled={busy} onClick={retry}>Retry original signed transaction</button>}
+    {data?.saleId && <Link className="text-link" href={`/launches/${data.saleId}`}>Open sale <ArrowRight size={16} /></Link>}
+    {data?.saleId && data.receipt && <Link className="text-link" href={"/positions/" + data.receipt + "?sale=" + data.saleId}>Find receipt <ArrowRight size={16} /></Link>}
+  </section></>;
 }

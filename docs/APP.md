@@ -12,6 +12,8 @@ The database defaults to `frontend/.nexum`. For a hosted long-running service, s
 
 See the [architecture and API map](ARCHITECTURE.md), [security assumptions](SECURITY.md), [widget interface](WIDGET.md), and [Preprod verification checklist](PREPROD.md).
 
+Public discovery works without a wallet. From a Live transaction or the wallet dialog, choose a CIP-30 extension or the NuFi Google option when the Preprod instance enables it. The connected dialog shows the receive address and funding guidance. Studio requires a separate one-use wallet signature to prove project ownership. A separate beneficiary uses **Portfolio → Beneficiary vesting** to review and claim from a registered lock.
+
 ## Launch workflow
 
 1. Connect a CIP-30 testnet wallet. In Studio, sign its one-time login challenge.
@@ -33,6 +35,10 @@ Studio generates a Magic Link and the versioned SDK snippet once a launch is pub
 Pass `campaign` to attribute a confirmed receipt to an active project campaign. Points have no monetary value. A counted wallet is an observed payment address. The cross-origin preview displays terms and pricing, then opens a first-party tab for wallet review. Credentials, witnesses and unsigned transaction bytes stay outside the host page.
 
 ## Tests and capabilities
+
+Run `just verify-app` on Linux or Ubuntu under WSL with Node.js 24, Aiken 1.1.24, `just`, Yaci DevKit 0.12.0, Python 3, and Playwright Chromium. First install browser dependencies with `npm --prefix frontend ci` and `npm --prefix frontend exec -- playwright install --with-deps chromium`. The gate uses local ports 3000, 4174, 8080 and 10000. The test bridge signs with throwaway Yaci accounts. Browser and API evidence from this gate covers local behavior.
+
+Portfolio discovers contributions recorded by this NEXUM database and explicitly recovered receipts. Use the launch ID, receipt and original contribution transaction hash to recover a position whose creation lies outside the indexer's bounded recent-history query. Provider errors keep the last verified observation visible. The transaction tracker can resend the exact previously approved signed bytes for an uncertain submission.
 
 `just build` compiles Aiken and the off-chain library. `CARDANO_INIT_REQUIRE_DEVNET=1 just test` exercises the protected-sale protocol on Yaci. Run `just test-frontend` from a checkout with frontend dependencies installed. The frontend includes a Playwright suite for desktop, mobile and the cross-origin demo host, plus `node frontend/tests/yaci-live.mjs` for the application API against a separately running Yaci chain and app. The live fixture uses fresh local headless wallets.
 

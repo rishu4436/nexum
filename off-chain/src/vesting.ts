@@ -1,6 +1,6 @@
 import {
-  deserializeDatum, TxBuilder, type ConStr, type BuiltinByteString,
-  type Integer, type List, type NetworkInput, type TxWallet, type UTxO,
+  deserializeDatum, TxBuilder, validity, type ConStr, type BuiltinByteString,
+  type Integer, type List, type NetworkInput, type PartEntry, type TxWallet, type UTxO,
 } from "@meshsdk/core";
 import {
   cancelParts, claimParts, lockParts, vestedQuantity, vestingScriptAddress,
@@ -52,27 +52,36 @@ export function teamVestingProgress(datum: VestingDatum, utxo: UTxO, now: number
   });
 }
 
+function boundedVesting(parts: PartEntry[], from: number) {
+  return parts.map((part) => part && typeof part === "object" && "kind" in part && part.kind === "validity"
+    ? validity({ from, until: from + 240_000 })
+    : part);
+}
+
 export class TeamVesting {
   private readonly builder: TxBuilder;
 
-  constructor(network: NetworkInput, provider: GiftCardProvider) {
+  constructor(network: NetworkInput, private readonly provider: GiftCardProvider) {
     this.builder = new TxBuilder({ network, provider });
     if (this.builder.network.networkId !== 0) throw new Error("NEXUM vesting uses Cardano test networks");
   }
 
-  lock(datum: VestingDatum, payer: TxWallet) {
-    return this.builder.build(lockParts({ datum, networkId: 0, minUtxoLovelace: 3_000_000n }), { payer });
+  async lock(datum: VestingDatum, payer: TxWallet) {
+    const block = await this.provider.get("blocks/latest");
+    const now = Number(block.time) * 1000;
+    if (!Number.isSafeInteger(now) || now <= 0) throw new Error("Missing chain time for vesting review");
+    return this.builder.build([...lockParts({ datum, networkId: 0, minUtxoLovelace: 3_000_000n }), validity({ until: now + 240_000 })], { payer });
   }
 
   claim(utxo: UTxO, validFrom: number, payer: TxWallet) {
     const datum = readTeamVesting(utxo);
     if (!teamVestingProgress(datum, utxo, validFrom).some(({ claimable }) => claimable > 0n)) throw new Error("No units are currently claimable");
-    return this.builder.build(claimParts({ vestingUtxo: utxo, datum, validFrom, minUtxoLovelace: 3_000_000n }), { payer });
+    return this.builder.build(boundedVesting(claimParts({ vestingUtxo: utxo, datum, validFrom, minUtxoLovelace: 3_000_000n }), validFrom), { payer });
   }
 
   recover(utxo: UTxO, validFrom: number, payer: TxWallet) {
     const datum = readTeamVesting(utxo);
     if (validFrom < datum.recoveryTime) throw new Error("The locker recovery window has not opened");
-    return this.builder.build(cancelParts({ vestingUtxo: utxo, datum, validFrom }), { payer });
+    return this.builder.build(boundedVesting(cancelParts({ vestingUtxo: utxo, datum, validFrom }), validFrom), { payer });
   }
 }

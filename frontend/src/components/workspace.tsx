@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 
 import { amountForLots, formatAda, formatUnits, launchId, quoteLaunch, type Launch } from "@/lib/domain";
 import { newDemo, readDemoLaunches } from "@/lib/demo";
-import { installedWallets, walletMessage } from "@/lib/wallet";
+import { discoverWallets, SOCIAL_WALLET, walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
 import { Back, Brand, Countdown, Empty, ErrorNotice, Explorer, Funding, Heading, LaunchCard, Modal, navigation, Status, WalletButton } from "./ui";
 import { Contribution, TransactionAction } from "./checkout";
@@ -26,8 +26,9 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   const openWallet = () => setWalletOpen(true);
 
   useEffect(() => {
-    if (query.demo === "1" && !app.demo && page !== "embed") app.enterDemo();
-  }, [query.demo, app.demo, app.enterDemo, page]);
+    const liveHandoff = page === "buy" && Boolean(id && launchId.safeParse(id).success);
+    if (query.demo === "1" && !app.demo && page !== "embed" && !liveHandoff) app.enterDemo();
+  }, [query.demo, app.demo, app.enterDemo, page, id]);
 
   if (page === "embed") return <Embed id={id} query={query} />;
   const studio = page === "studio";
@@ -39,7 +40,7 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   else if (page === "trade") content = <Trade />;
   else if (page === "portfolio") content = id === "earn" ? <Earn /> : <Portfolio tracker={id === "tracker"} onConnect={openWallet} />;
   else if (page === "rewards") content = <Rewards onConnect={openWallet} />;
-  else if (page === "positions") content = <FindPosition id={id} sale={query.sale} onConnect={openWallet} />;
+  else if (page === "positions") content = <FindPosition id={id} sale={query.sale} tx={query.tx} onConnect={openWallet} />;
   else if (page === "transactions" && id) content = <TrackTransaction id={id} />;
   else if (page === "assets" && id) content = <Asset id={id} />;
   else if (page === "docs" && id === "widget") content = <WidgetDocs />;
@@ -62,7 +63,7 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
         {!studio && <button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}><Menu size={22} /></button>}
       </div>
     </div></header>
-    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{content}</main>
+    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{content}</main>
     <footer className="footer"><span>NEXUM · Cardano DevX</span><Link href="/docs/widget">Integration docs <ArrowRight size={13} /></Link><a href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></footer>
     {!studio && <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}><Icon size={18} />{label}</Link>)}</nav>}
     {walletOpen && <WalletDialog onClose={() => setWalletOpen(false)} />}
@@ -79,18 +80,28 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const installed = Object.entries(installedWallets()).filter(([, item]) => typeof item?.enable === "function");
+  const [installed, setInstalled] = useState(() => discoverWallets());
+  useEffect(() => {
+    const timer = window.setInterval(() => setInstalled(discoverWallets()), 500);
+    return () => window.clearInterval(timer);
+  }, []);
   async function connect(id: string) {
     setBusy(id); setError("");
     try { await app.connect(id); onClose(); }
     catch (cause) { setError(walletMessage(cause)); }
     finally { setBusy(""); }
   }
-  return <Modal title={app.wallet ? "Connected wallet" : "Connect Cardano wallet"} onClose={onClose}>
+  return <Modal title={app.wallet ? "Connected wallet" : "Connect Cardano wallet"} onClose={onClose} suspended={busy === SOCIAL_WALLET}>
     <div className="stack"><ErrorNotice message={error} />
-      {app.wallet ? <><div className="soft-panel stack"><strong>{app.wallet.label}</strong><code className="break">{app.wallet.address}</code></div><button className="button secondary" onClick={async () => { await app.disconnect(); onClose(); }}>Disconnect wallet</button></> : <>
-        <p>Use a CIP-30 browser wallet on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>
-        {installed.length ? installed.map(([id, item]) => <button key={id} disabled={Boolean(busy)} className="button secondary full" onClick={() => connect(id)}><Wallet size={16} /> {busy === id ? "Waiting for wallet…" : item?.name ?? id}<ChevronRight size={16} /></button>) : <div className="notice"><CircleHelp size={16} /> No CIP-30 extension detected in this browser.</div>}
+      {app.wallet ? <><div className="soft-panel stack"><strong>{app.wallet.label}</strong><span>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><span className="muted">Receive address</span><code className="break">{app.wallet.address}</code><button className="button secondary" onClick={() => navigator.clipboard?.writeText(app.wallet!.address).catch(() => setError("Copy the receive address shown above."))}>Copy receive address</button></div>
+        {app.network === "preprod" && <p>Fund this address with Preprod test ADA for the contribution, deposit, network fee, and script collateral. <a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Open Cardano testnet faucet</a></p>}
+        {app.wallet.id === SOCIAL_WALLET && <p className="small">Disconnect ends your NEXUM session and asks NuFi to sign out of the embedded wallet.</p>}
+        <button className="button secondary" onClick={async () => { await app.disconnect(); onClose(); }}>Disconnect wallet</button></> : <>
+        <button className="button primary full" disabled={Boolean(busy) || !app.health?.nufiEnabled} onClick={() => connect(SOCIAL_WALLET)}>Continue with Google <ChevronRight size={16} /></button>
+        {!app.health?.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "NuFi Google onboarding requires a configured Preprod provider."}</p>}
+        <h3>Connect an existing Cardano wallet</h3>
+        <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>
+        {installed.length ? installed.map(({ id, name }) => <button key={id} disabled={Boolean(busy)} className="button secondary full" onClick={() => connect(id)}><Wallet size={16} /> {busy === id ? "Waiting for wallet…" : name}<ChevronRight size={16} /></button>) : <div className="notice"><CircleHelp size={16} /> No CIP-30 extension detected in this browser. Unlock Eternl, Lace, or another compatible extension and keep this dialog open.</div>}
         <button className="button secondary" onClick={() => { app.enterDemo(); onClose(); }}>Open demo instead</button>
       </>}
     </div>
@@ -182,10 +193,10 @@ function Launches() {
     {found.length ? <div className="three-grid">{found.map((launch, index) => <LaunchCard key={launch.id} launch={launch} index={index} />)}</div> : <Empty title={app.loading ? "Loading launches" : "No matching launches"} description={app.catalogError || "Try a different search or open demo mode to explore sample sales."}>{!app.demo && <button className="button secondary" onClick={app.enterDemo}>Try demo</button>}</Empty>}</>;
 }
 
-export function useLaunch(id: string | undefined, demoPreview = false) {
+export function useLaunch(id: string | undefined, demoPreview = false, explicitLive = false) {
   const app = useApp();
   const demoSale = id?.startsWith("demo-") ? (app.demo ? app.launches : demoPreview ? readDemoLaunches(newDemo(Date.now())) : []).find((launch) => launch.id === id) : undefined;
-  const lookup = useData<Launch>(!app.demo && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision);
+  const lookup = useData<Launch>((explicitLive || !app.demo) && id && launchId.safeParse(id).success ? `launches/${id}` : null, app.revision);
   return { launch: demoSale ?? lookup.data, error: lookup.error, loading: lookup.loading };
 }
 
@@ -198,6 +209,9 @@ function Passport({ launch }: { launch: Launch }) {
 function LaunchPage({ id, view, query, onConnect }: { id: string; view: string; query: Record<string, string>; onConnect: () => void }) {
   const app = useApp();
   const { launch, error, loading } = useLaunch(id);
+  if (query.network && (launch ? query.network !== launch.network : !id.startsWith(query.network + "-"))) {
+    return <><Back /><Empty title="Network mismatch" description="The checkout link belongs to a different network." /></>;
+  }
   if (!launch) return <><Back /><Empty title={loading ? "Reading launch" : "Launch unavailable"} description={error || "Check the launch ID and selected network."}>{id.startsWith("demo-") && <button className="button secondary" onClick={app.enterDemo}>Open demo</button>}</Empty></>;
   return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={launch.description}><Status value={launch.status} /></Heading>
     <div className="detail-grid"><div className="stack"><section className="panel launch-overview stack"><div className="row between"><div className="row"><span className="token-icon violet">{launch.symbol.slice(0, 2)}</span><div><h2>{launch.symbol} sale</h2><span className="muted">Fixed price · Escrow protected</span></div></div><span className="row small muted"><Countdown closesAt={launch.closesAt} /></span></div>
@@ -212,15 +226,17 @@ function LaunchPage({ id, view, query, onConnect }: { id: string; view: string; 
 }
 
 function Embed({ id, query }: { id?: string; query: Record<string, string> }) {
-  const { launch, loading, error } = useLaunch(id, query.demo === "1");
+  const { launch, loading, error } = useLaunch(id, query.network === "demo" && query.demo === "1", Boolean(query.network && query.network !== "demo"));
   const [lots, setLots] = useState(/^\d{1,8}$/.test(query.lots ?? "") ? query.lots : "1");
+  if (query.network && id && !id.startsWith(query.network + "-")) return <div className="embed-shell"><Empty title="Network mismatch" description="Update the widget configuration to the launch's network." /></div>;
   if (!launch) return <div className="embed-shell"><Empty title={loading ? "Loading sale" : "Launch unavailable"} description={error || "Check the configured launch ID and network."} /></div>;
   if (query.network && query.network !== launch.network) return <div className="embed-shell"><Empty title="Network mismatch" description="Update the widget configuration to the launch's network." /></div>;
   let quote;
   try { quote = quoteLaunch(launch, lots, Date.now()); } catch { /* Invalid amounts and closed sales have no quote. */ }
-  const params = new URLSearchParams({ lots });
+  const params = new URLSearchParams({ lots, network: launch.network });
   if (query.campaign && /^[a-z0-9-]{2,48}$/.test(query.campaign)) params.set("campaign", query.campaign);
   if (launch.network === "demo") params.set("demo", "1");
   const theme = query.theme === "light" ? "embed-light" : query.theme === "auto" ? "embed-auto" : "";
-  return <main className={`embed-shell ${theme}`}><section className="panel checkout stack"><div className="row between"><span className="row"><ShieldCheck className="accent" size={18} />{launch.network === "demo" ? "Demo preview" : "Protected launch"}</span><Status value={launch.status} /></div><h1>{launch.name}</h1><Funding launch={launch} /><label htmlFor="embed-lots">Whole lots</label><input id="embed-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /><div className="row between"><span>Contribution</span><strong>{quote ? formatAda(quote.principal) : "Unavailable"}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{quote ? `${formatUnits(quote.allocation)} ${launch.symbol}` : "—"}</strong></div>{quote && <a className="button primary full" href={`/buy/${launch.id}?${params}`} target="_blank" rel="noopener noreferrer">Review on NEXUM <ExternalLink size={16} /></a>}<a href={`/passport/${launch.id}${launch.network === "demo" ? "?demo=1" : ""}`} target="_blank" rel="noopener noreferrer" className="text-link">Launch Passport <ExternalLink size={14} /></a></section></main>;
+  const checkout = "/buy/" + launch.id + "?" + params.toString();
+  return <main className={`embed-shell ${theme}`}><section className="panel checkout stack"><div className="row between"><span className="row"><ShieldCheck className="accent" size={18} />{launch.network === "demo" ? "Demo preview" : launch.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><Status value={launch.status} /></div><h1>{launch.name}</h1><Funding launch={launch} /><label htmlFor="embed-lots">Whole lots</label><input id="embed-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /><div className="row between"><span>Contribution</span><strong>{quote ? formatAda(quote.principal) : "Unavailable"}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{quote ? `${formatUnits(quote.allocation)} ${launch.symbol}` : "—"}</strong></div>{quote && <><a className="button primary full" href={checkout} target="_blank" rel="noopener noreferrer">Review on NEXUM <ExternalLink size={16} /></a><a className="text-link" href={checkout} target="_top" rel="noopener noreferrer">Open checkout in this tab</a></>}<a href={`/passport/${launch.id}${launch.network === "demo" ? "?demo=1" : ""}`} target="_blank" rel="noopener noreferrer" className="text-link">Launch Passport <ExternalLink size={14} /></a></section></main>;
 }

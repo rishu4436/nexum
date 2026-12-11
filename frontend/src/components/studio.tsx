@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 
 import { description, formatAda, formatUnits, parseAda, saleTerms, shortId, vestingTerms, type ChainName, type ProjectDescription, type SaleTerms, type VestingTerms } from "@/lib/domain";
-import { holdBrowserNetwork, textHex, walletMessage } from "@/lib/wallet";
+import { walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
 import { Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
 import { TransactionAction } from "./checkout";
@@ -45,10 +45,8 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
     if (!app.wallet) return onConnect();
     setBusy(true); setError("");
     try {
-      await holdBrowserNetwork(app.wallet.api);
-      if (await app.wallet.api.getChangeAddress() !== app.wallet.addressHex) throw new Error("Wallet account changed. Reconnect first.");
       const { id, message } = await api<{ id: string; message: string }>("auth/challenge", { address: app.wallet.address, network: app.network });
-      const proof = await app.wallet.api.signData(app.wallet.addressHex, textHex(message));
+      const proof = await app.wallet.signData(message);
       await api("auth/verify", { id, ...proof });
       app.refresh();
     } catch (cause) { setError(walletMessage(cause)); }

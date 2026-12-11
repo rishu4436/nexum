@@ -26,7 +26,7 @@ export function requireSession(request: NextRequest) {
 }
 
 export async function readInput(request: NextRequest) {
-  const limit = 160_000;
+  const limit = 512_000;
   if (Number(request.headers.get("content-length")) > limit) throw new HttpError(413, "Request is too large");
   const reader = request.body?.getReader();
   if (!reader) throw new HttpError(400, "A JSON request is required");

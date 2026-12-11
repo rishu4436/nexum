@@ -3,7 +3,7 @@
   const source = document.currentScript?.src;
   if (!source || window.NexumWidget) return;
   const origin = new URL(source).origin;
-  const salePattern = /^(?:(preprod|yaci)-[0-9a-f]{64}-(?:0|[1-9]\d{0,4})|demo-(?:arc|canopy|cinder))$/;
+  const salePattern = /^(?:(preprod|yaci)-(?:v2-)?[0-9a-f]{64}-(?:0|[1-9]\d{0,4})|demo-(?:arc|canopy|cinder))$/;
   const campaignPattern = /^[a-z0-9][a-z0-9-]{1,47}$/;
   const mounted = new WeakMap();
 
@@ -32,7 +32,7 @@
     iframe.src = target.toString();
     iframe.referrerPolicy = "strict-origin-when-cross-origin";
     iframe.loading = "lazy";
-    iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
+    iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation");
     const fallback = document.createElement("a");
     fallback.textContent = "Open checkout on NEXUM";
     fallback.href = checkout.toString();

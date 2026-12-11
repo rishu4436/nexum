@@ -4,7 +4,12 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
-Preprod wallet verification and release evidence are pending.
+- Integrated NuFiConnect Google onboarding for explicitly enabled Preprod deployments and moved extension wallets onto the same CIP-30 review and signing flow.
+- Added a durable submission record with signed-byte retry, ledger slot bounds, restart recovery, and alpha.2 database migration.
+- Added beneficiary vesting in Portfolio. Trace the registered original lock through authenticated spends and reconcile buyer receipts independently of the resolver.
+- Isolate explicit Live checkout and widget links from remembered Demo state. Keep mobile navigation and wallet controls within narrow viewports.
+- Harden new sale payout addresses in validator v2 and preserve existing IDs with a frozen v1 blueprint.
+- Added the production Yaci application gate and updated Vitest and Vite. Real Preprod wallet verification remains pending.
 
 ## 0.1.0-alpha.2 (2026-12-11)
 

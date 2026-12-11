@@ -274,10 +274,10 @@ td { font-size: 13px; }
 }
 
 @media (max-width: 620px) {
-  .topbar-inner { padding: 0 11px; min-height: 58px; gap: 8px; }
+  .topbar-inner { display: grid; grid-template-columns: auto minmax(0, 1fr); padding: 4px 11px; min-height: 58px; gap: 8px; }
   .brand { gap: 5px; font-size: 16px; }
   .brand img { width: 22px; height: 22px; }
-  .header-tools { gap: 3px; }
+  .header-tools { min-width: 0; width: 100%; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
   .icon-button { min-width: 34px; min-height: 42px; }
   .header-tools .studio-link { font-size: 11px; padding: 0 2px; }
   .studio-link svg, .studio-identifier { display: none; }
@@ -297,6 +297,9 @@ td { font-size: 13px; }
   .dashboard-grid, .detail-grid, .three-grid, .two-grid { grid-template-columns: minmax(0, 1fr); }
   .panel { padding: 14px; }
   .page-heading { align-items: flex-start; flex-wrap: wrap; }
+  .page-heading > div, .panel, .position > div { min-width: 0; max-width: 100%; }
+  .panel .button, .modal .button { white-space: normal; }
+  .modal .data-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 85px), 1fr)); }
   .section-heading { align-items: flex-start; }
   .section-heading .text-link { white-space: nowrap; font-size: 12px; }
   .data-grid { gap: 8px; }

@@ -43,9 +43,14 @@ export function Explorer({ tx, network }: { tx: string; network: string }) {
   return <a className="source" href={`https://preprod.cardanoscan.io/transaction/${tx}`} target="_blank" rel="noreferrer">{shortId(tx, 6)} <ExternalLink size={12} /></a>;
 }
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, children, onClose, suspended = false }: { title: string; children: ReactNode; onClose: () => void; suspended?: boolean }) {
   const element = useRef<HTMLDialogElement>(null);
-  useEffect(() => { element.current?.showModal(); }, []);
+  useEffect(() => {
+    const dialog = element.current;
+    if (!dialog) return;
+    if (suspended && dialog.open) dialog.close();
+    else if (!suspended && !dialog.open) dialog.showModal();
+  }, [suspended]);
   return <dialog ref={element} className="modal" aria-label={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label="Close" onClick={onClose}><X size={20} /></button></div><div className="modal-body">{children}</div>
   </dialog>;

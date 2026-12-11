@@ -24,15 +24,18 @@ test("public Explore and isolated buyer refund journey", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("mobile navigation, source boundaries, and wallet availability", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+for (const width of [320, 375, 390]) test("mobile navigation, source boundaries, and wallet availability at " + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 812 });
   await page.goto("/");
   await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible();
   await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Trade" }).click();
   await expect(page.getByRole("heading", { name: "Trade", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.getByRole("button", { name: "Connect wallet" }).click();
   await expect(page.getByRole("dialog", { name: "Connect Cardano wallet" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await expect(page.getByText("No CIP-30 extension detected in this browser.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -47,6 +50,7 @@ test("external widget renders and opens first-party checkout", async ({ page, co
   const popupPromise = context.waitForEvent("page");
   await frame.getByRole("link", { name: "Review on NEXUM" }).click();
   const popup = await popupPromise;
-  await expect(popup).toHaveURL(/\/buy\/demo-arc\?lots=3&demo=1/);
+  await expect(popup).toHaveURL(/\/buy\/demo-arc\?/);
+  expect(Object.fromEntries(new URL(popup.url()).searchParams)).toMatchObject({ lots: "3", network: "demo", demo: "1" });
   await expect(popup.getByLabel("Whole lots")).toHaveValue("3");
 });

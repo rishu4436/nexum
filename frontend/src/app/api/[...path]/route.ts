@@ -4,15 +4,16 @@ import { checkSignature, Ed25519PublicKey, getPublicKeyFromCoseKey } from "@mesh
 import { z } from "zod";
 
 import { assetId, chainName, description, hash, launchId, paymentAddress, positive, quoteLaunch, saleTerms, vestingTerms, type Launch } from "@/lib/domain";
-import { configuredNetwork, getChain, providerConfigured, readLaunch, saleAt } from "@/lib/server/chain";
+import { beneficiaryVesting, configuredNetwork, getChain, providerConfigured, readLaunch, saleAt } from "@/lib/server/chain";
 import {
-  challenge, closeSession, consumeChallenge, createCampaign, createProject, creditsForBuyer, creditsForProject, discardReview,
+  beneficiaryProjects, challenge, closeSession, consumeChallenge, createCampaign, createProject, creditsForBuyer, creditsForProject, discardReview,
   editMetadata, intentByHash, openSession, ownedProjects, projectCampaigns, publishProject, publishedProjects,
   readProject, readSession, userIntents,
 } from "@/lib/server/db";
 import { ensureSameOrigin, failure, HttpError, json, originFor, rateLimit, readInput, requireSession } from "@/lib/server/http";
 import { adaCandles, adaMarket, earnings, explainLaunch } from "@/lib/server/intelligence";
-import { confirmTransaction, prepareTransaction, reconcileCredits, submissionInput, submitTransaction, transactionInput, walletPositions } from "@/lib/server/transactions";
+import { confirmTransaction, prepareTransaction, reconcileCredits, retryTransaction, submissionInput, submitTransaction, transactionInput } from "@/lib/server/transactions";
+import { recoverPosition, walletPositions } from "@/lib/server/positions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +23,13 @@ export async function GET(request: NextRequest, context: Context) {
   try {
     const [route, id, section] = (await context.params).path;
     const network = configuredNetwork();
-    if (route === "health") return json({ ok: true, network, providerConfigured: providerConfigured() });
+    if (route === "health") return json({ ok: true, network, providerConfigured: providerConfigured(),
+      ...(network === "preprod" && providerConfigured() && process.env.NEXUM_NUFI_PREPROD === "true" ? { nufiEnabled: true } : {}) });
+    if (route === "ready") {
+      rateLimit(request, "chain-readiness", 30);
+      const chain = await getChain();
+      return json({ ok: true, network: chain.name, observedAt: chain.now });
+    }
     if (route === "launches" && !id) {
       const projects = publishedProjects(network);
       if (!providerConfigured()) return json({ network, launches: [], availability: "unconfigured" });
@@ -44,18 +51,11 @@ export async function GET(request: NextRequest, context: Context) {
       catch (error) { if (error instanceof z.ZodError) throw error; throw new HttpError(409, error instanceof Error ? error.message : "Quote unavailable"); }
     }
     if (route === "positions" && id) {
+      rateLimit(request, "receipt-reads", 40);
       const chain = await getChain();
       const saleKey = launchId.parse(request.nextUrl.searchParams.get("sale"));
-      const sale = saleAt(chain, saleKey);
-      try {
-        const [{ state }, { position }] = await Promise.all([sale.readState(), sale.readPosition(hash.parse(id))]);
-        return json({ launchId: saleKey, receipt: position.receipt, buyer: position.buyer, lots: position.lots.toString(),
-          principal: (position.lots * state.terms.lotLovelace).toString(),
-          status: state.outcome === "successful" ? "claimable" : state.outcome === "failed" ? "refundable" : "locked", network: chain.name });
-      } catch (error) {
-        if (error instanceof z.ZodError) throw error;
-        throw new HttpError(404, "No unspent authenticated receipt was found for this sale");
-      }
+      const creation = hash.optional().parse(request.nextUrl.searchParams.get("tx") ?? undefined);
+      return json(await recoverPosition(chain, saleKey, hash.parse(id), creation));
     }
     if (route === "market") {
       if (id === "earn") return json({ pools: await earnings().catch(() => []), mainnet: true });
@@ -76,16 +76,25 @@ export async function GET(request: NextRequest, context: Context) {
       const txHash = hash.parse(id);
       const intent = intentByHash(txHash);
       if (!intent) throw new HttpError(404, "Transaction is not tracked by NEXUM");
-      if (!['submitting', 'submitted', 'confirmed'].includes(intent.status)) return json({ hash: txHash, status: intent.status });
-      const confirmation = await confirmTransaction(await getChain(), intent);
-      return json({ hash: txHash, ...confirmation });
+      if (intent.network !== network) throw new HttpError(409, "Transaction belongs to a different network");
+      const chain = await getChain().catch(() => null);
+      if (!chain) return json({ hash: txHash, status: intent.status === "confirmed" ? "unknown" : intent.status, observation: "unavailable",
+        observedAt: intent.observedAt, saleId: intent.evidence.saleId, receipt: intent.evidence.receipt });
+      return json(await confirmTransaction(chain, intent));
     }
     if (route === "wallet" && id) {
       const address = paymentAddress.parse(id);
-      const chain = await getChain();
-      const [assets, positions] = await Promise.all([chain.provider.fetchAddressAssets(address), walletPositions(chain, address)]);
+      rateLimit(request, "wallet-reads", 40);
+      const chain = await getChain().catch(() => null);
+      const vestingProjects = beneficiaryProjects(network, address);
+      const [assets, positions, vesting] = await Promise.all([
+        chain?.provider.fetchAddressAssets(address).catch(() => null) ?? null,
+        walletPositions(chain, network, address),
+        Promise.all(vestingProjects.map((project) => beneficiaryVesting(chain, project))),
+      ]);
       const activity = userIntents(address, network).map(({ hash, action, status }) => ({ hash, action, status }));
-      return json({ address, network: chain.name, assets, positions, activity, observedAt: chain.now });
+      return json({ address, network, assets, positions, vesting: vesting.filter(Boolean), activity, observedAt: chain?.now ?? null,
+        availability: assets === null || positions.some((item) => item.observation === "unavailable") ? "unavailable" : "available" });
     }
     if (route === "rewards" && id) {
       const found = creditsForBuyer(paymentAddress.parse(id), network);
@@ -95,6 +104,10 @@ export async function GET(request: NextRequest, context: Context) {
     if (route === "studio") {
       const user = requireSession(request);
       if (user.network !== network) throw new HttpError(409, "Verify your wallet on the selected network");
+      const pending = userIntents(user.address, network).filter((intent) => ["initialize", "vesting-lock"].includes(intent.action) &&
+        ["submitting", "uncertain", "submitted", "unknown"].includes(intent.status)).slice(0, 10);
+      const chain = pending.length ? await getChain().catch(() => null) : null;
+      if (chain) await Promise.allSettled(pending.map((intent) => confirmTransaction(chain, intent)));
       const projects = ownedProjects(user);
       return json({ projects: projects.map((project) => ({ ...project, campaigns: projectCampaigns(project.id), credits: creditsForProject(project.id) })),
         transactions: userIntents(user.address, network).map(({ hash, action, status, evidence }) => ({ hash, action, status, projectId: evidence.projectId })) });
@@ -144,6 +157,11 @@ export async function POST(request: NextRequest, context: Context) {
       rateLimit(request, "wallet-transactions", 16);
       if (id === "review") return json(await prepareTransaction(transactionInput.parse(input), readSession(request.cookies.get("nexum-session")?.value)));
       if (id === "submit") return json(await submitTransaction(submissionInput.parse(input)), 202);
+      if (id === "retry") {
+        const intent = intentByHash(z.object({ hash }).parse(input).hash);
+        if (!intent) throw new HttpError(404, "Transaction is not tracked by NEXUM");
+        return json(await retryTransaction(intent), 202);
+      }
       if (id === "cancel") { discardReview(z.object({ id: hash }).parse(input).id); return json({ ok: true }); }
     }
     if (route === "studio") {
