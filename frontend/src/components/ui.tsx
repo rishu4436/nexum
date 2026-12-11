@@ -1,0 +1,79 @@
+"use client";
+
+import Link from "next/link";
+import { ArrowDownUp, ArrowLeft, ArrowRight, CircleAlert, Compass, ExternalLink, Gauge, Gift, LayoutGrid, Rocket, Wallet, X } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+
+import { amountForLots, formatAda, formatUnits, progress, shortId, type Launch } from "@/lib/domain";
+
+export const navigation = [
+  { href: "/", label: "Explore", icon: Compass }, { href: "/trade", label: "Trade", icon: ArrowDownUp },
+  { href: "/launches", label: "Launches", icon: Rocket }, { href: "/portfolio", label: "Portfolio", icon: LayoutGrid },
+  { href: "/rewards", label: "Rewards", icon: Gift },
+];
+
+export function Status({ value }: { value: string }) {
+  const tone = ["successful", "verified", "confirmed", "open", "claimable"].includes(value) ? "good" :
+    ["failed", "contradicted"].includes(value) ? "bad" : ["upcoming", "awaiting-close", "stale", "submitted", "refundable"].includes(value) ? "warn" : "neutral";
+  return <span className={`status ${tone}`}><span />{value.replaceAll("-", " ")}</span>;
+}
+
+export function Brand() {
+  return <Link href="/" className="brand" aria-label="NEXUM home"><img src="/brand/nexum-mark.svg" alt="" width="26" height="26" /><span>NEXUM</span></Link>;
+}
+
+export function Heading({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
+  return <div className="page-heading"><div><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>{children}</div>;
+}
+
+export function Empty({ title, description, children }: { title: string; description: string; children?: ReactNode }) {
+  return <div className="empty panel"><span className="empty-icon"><Gauge size={21} /></span><h3>{title}</h3><p>{description}</p>{children && <div className="row center">{children}</div>}</div>;
+}
+
+export function ErrorNotice({ message }: { message: string }) {
+  return message ? <div className="notice error" role="alert"><CircleAlert size={17} /><span>{message}</span></div> : null;
+}
+
+export function Back({ href = "/launches", label = "Launches" }: { href?: string; label?: string }) {
+  return <Link className="back" href={href}><ArrowLeft size={15} /> {label}</Link>;
+}
+
+export function Explorer({ tx, network }: { tx: string; network: string }) {
+  if (network !== "preprod") return <code title={tx}>{shortId(tx, 7)}</code>;
+  return <a className="source" href={`https://preprod.cardanoscan.io/transaction/${tx}`} target="_blank" rel="noreferrer">{shortId(tx, 6)} <ExternalLink size={12} /></a>;
+}
+
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  const element = useRef<HTMLDialogElement>(null);
+  useEffect(() => { element.current?.showModal(); }, []);
+  return <dialog ref={element} className="modal" aria-label={title} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <div className="modal-head"><h2>{title}</h2><button className="icon-button" aria-label="Close" onClick={onClose}><X size={20} /></button></div><div className="modal-body">{children}</div>
+  </dialog>;
+}
+
+export function WalletButton({ address, onClick }: { address?: string; onClick: () => void }) {
+  return <button className="button primary wallet-button" aria-label={address ? "Connected wallet" : "Connect wallet"} onClick={onClick}><Wallet size={16} /> <span>{address ? shortId(address, 5) : "Connect wallet"}</span></button>;
+}
+
+export function Countdown({ closesAt }: { closesAt: number }) {
+  const hours = Math.max(0, Math.ceil((closesAt - Date.now()) / 3_600_000));
+  return <span>{hours === 0 ? "Ended" : hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : `${hours}h left`}</span>;
+}
+
+export function Funding({ launch }: { launch: Launch }) {
+  const pct = progress(launch.raisedLots, launch.minLots);
+  return <div className="funding">
+    <div className="row between"><strong>{formatAda(amountForLots(launch.raisedLots, launch.lotLovelace))}</strong><span className="muted">{formatAda(amountForLots(launch.minLots, launch.lotLovelace))} target</span></div>
+    <div className="progress" role="progressbar" aria-label="Share of funding target" aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
+  </div>;
+}
+
+export function LaunchCard({ launch, index }: { launch: Launch; index: number }) {
+  const classes = ["violet", "teal", "amber"];
+  return <article className="panel launch-card">
+    <div className="row between"><span className={`token-icon ${classes[index % classes.length]}`}>{launch.symbol.slice(0, 2)}</span><Status value={launch.status} /></div>
+    <h3>{launch.name}</h3><p>{launch.description}</p>
+    <Funding launch={launch} />
+    <div className="row between launch-footer"><span>{formatUnits(launch.lotTokens)} {launch.symbol} / lot</span><Link className="text-link" href={`/launches/${launch.id}`}>View launch <ArrowRight size={15} /></Link></div>
+  </article>;
+}

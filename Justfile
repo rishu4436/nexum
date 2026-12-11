@@ -43,6 +43,14 @@ build: build-on-chain build-off-chain
 test: build-on-chain test-on-chain test-off-chain test-integration
     @echo '{{BOLD + BLACK + BG_GREEN}}  ✓  All tests passed  {{NORMAL}}'
 
+frontend: build-on-chain build-off-chain
+    npm --prefix frontend ci --no-audit --no-fund
+    npm --prefix frontend run dev -- --hostname 127.0.0.1
+
+test-frontend:
+    npm --prefix frontend run typecheck
+    npm --prefix frontend run test
+
 clean:
     just -f on-chain/Justfile clean
     just -f off-chain/Justfile clean

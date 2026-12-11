@@ -1,0 +1,52 @@
+import { expect, test } from "@playwright/test";
+
+test("public Explore and isolated buyer refund journey", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const health = await page.request.get("/api/health");
+  expect(health.ok()).toBeTruthy();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Explore with evidence." })).toBeVisible();
+  await page.getByRole("button", { name: "Try demo", exact: true }).click();
+  await expect(page.getByText("Demo mode", { exact: true })).toBeVisible();
+  await page.getByRole("article").filter({ hasText: "Arcline Protocol" }).getByRole("link", { name: "View launch" }).click();
+  await expect(page.getByRole("heading", { name: "Launch Passport" })).toBeVisible();
+  await page.getByLabel("Whole lots").fill("2");
+  await page.getByRole("button", { name: "Get contribution quote" }).click();
+  await expect(page.getByText("100 ARC")).toBeVisible();
+  await page.getByRole("button", { name: "Simulate contribution" }).click();
+  await page.getByRole("link", { name: "View positions" }).click();
+  await page.getByRole("button", { name: "Simulate failed-sale refund" }).click();
+  await expect(page.getByText("refunded", { exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "2,500 ADA", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Exit demo" }).click();
+  await expect(page.getByRole("heading", { name: "Connect to see your positions" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("mobile navigation, source boundaries, and wallet availability", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Trade" }).click();
+  await expect(page.getByRole("heading", { name: "Trade", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole("button", { name: "Connect wallet" }).click();
+  await expect(page.getByRole("dialog", { name: "Connect Cardano wallet" })).toBeVisible();
+  await expect(page.getByText("No CIP-30 extension detected in this browser.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("external widget renders and opens first-party checkout", async ({ page, context }) => {
+  await page.goto(process.env.NEXUM_WIDGET_TEST_ORIGIN || "http://localhost:4174");
+  const frame = page.frameLocator('iframe[title="NEXUM protected sale checkout preview"]');
+  await expect(frame.getByRole("heading", { name: "Arcline Protocol" })).toBeVisible();
+  await frame.getByLabel("Whole lots").fill("3");
+  await expect(frame.getByText("150 ARC")).toBeVisible();
+  const popupPromise = context.waitForEvent("page");
+  await frame.getByRole("link", { name: "Review on NEXUM" }).click();
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(/\/buy\/demo-arc\?lots=3&demo=1/);
+  await expect(popup.getByLabel("Whole lots")).toHaveValue("3");
+});

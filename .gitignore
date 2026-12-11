@@ -9,6 +9,13 @@ dist/
 /devnet/.yaci-devnet.log
 /devnet/logs/
 /devnet/yaci-cli.history
+/frontend/.next/
+/frontend/.env
+/frontend/.env.*
+!/frontend/.env.example
+/frontend/.nexum/
+/frontend/next-env.d.ts
+*.tsbuildinfo
 
 # Dependencies
 node_modules/

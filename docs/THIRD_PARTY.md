@@ -1,0 +1,13 @@
+# Third-party sources
+
+| Source | Use |
+| --- | --- |
+| [cardano-init](https://github.com/input-output-hk/cardano-init) 0.6.1 | Generated the original repository commit. |
+| [Aiken](https://github.com/aiken-lang/aiken) 1.1.24 and stdlib 4.0.0 | Compiles and tests the Aiken mint, sale and receipt validators. |
+| [MeshJS](https://github.com/MeshJS/mesh) 2.0.1 | Builds Cardano transactions and connects to chain providers. |
+| [ContractsLibrary](https://github.com/input-output-hk/contracts-library) | The Aiken manifest pins 0.1.0. The off-chain manifest pins `@contracts-library/meshjs` 0.2.0 for Settings and linear vesting. |
+| [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) 0.12.0 | Provides the local Cardano chain and indexer for integration tests. |
+| [CoinPaprika](https://api.coinpaprika.com/), [Kraken OHLC](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data/), [DefiLlama](https://defillama.com/) | Supply reference market, candle and yield data. |
+| [AI SDK](https://ai-sdk.dev/) | Classifies optional assistant topics when a gateway key and model are configured. |
+
+Application dependency versions and transitive dependencies are recorded in the npm lockfiles. The [AlwaysTrue hackathon rules](https://alwaystrue.io/terms-hackathon) define competition requirements.

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEXUM external widget host</title>
+  <style>
+    body { margin: 40px auto; padding: 0 20px; max-width: 620px; font: 16px/1.5 system-ui, sans-serif; color: #25314a; }
+    input { width: min(440px, 95%); padding: 8px; }
+    button { padding: 9px; cursor: pointer; }
+    form { display: grid; gap: 8px; margin-bottom: 20px; }
+  </style>
+  <script src="http://localhost:3000/sdk/v1/nexum.js" defer></script>
+</head>
+<body>
+  <h1>External launch widget</h1>
+  <p>This page runs on a separate origin. A launch review opens at NEXUM.</p>
+  <form id="config">
+    <label for="sale">Public launch ID</label>
+    <input id="sale" value="demo-arc" required>
+    <label for="campaign">Campaign ID (optional)</label>
+    <input id="campaign">
+    <div><button type="submit">Update widget</button></div>
+  </form>
+  <nexum-widget id="preview" sale="demo-arc" network="demo" theme="dark" mode="inline"></nexum-widget>
+  <script>
+    document.querySelector("#config").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const sale = document.querySelector("#sale").value.trim();
+      const campaign = document.querySelector("#campaign").value.trim();
+      const widget = document.querySelector("#preview");
+      widget.setAttribute("sale", sale);
+      widget.setAttribute("network", sale.split("-")[0]);
+      widget.setAttribute("campaign", campaign);
+    });
+  </script>
+</body>
+</html>

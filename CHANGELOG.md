@@ -4,6 +4,23 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+Preprod wallet verification and release evidence are pending.
+
+## 0.1.0-alpha.2 (2026-12-11)
+
+### Added
+
+- Added linear team vesting through the pinned ContractsLibrary lock, claim, and timed recovery builders.
+- Added the NEXUM App and Creator Studio with wallet proof, project drafts, protected transaction review, Launch Passport, portfolio, read-only market sources, campaigns, and the isolated demo.
+- Added first-party checkout handoff and a cross-origin widget SDK at `/sdk/v1/nexum.js` with an example host.
+- Added a GitHub Actions workflow for strict devnet tests, application builds, audits, and browser checks.
+
+### Verified
+
+- The live application fixture submitted and confirmed mint, vesting lock, beneficiary claim, locker recovery, protected sale settlement, and buyer refund on local Yaci. See the [transaction evidence](docs/STATUS.md#alpha2-yaci-evidence).
+- The Next.js production build, six frontend unit tests, three browser scenarios, and a separate-origin widget read of a live Yaci launch passed.
+- Updated the transitive Undici dependency selected by ConnectRPC. The frontend and off-chain production dependency audits reported zero vulnerabilities with the updated lockfiles.
+
 ## 0.1.0-alpha.1 (2026-12-11)
 
 ### Added
