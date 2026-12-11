@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
@@ -27,26 +27,30 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: '1.46.0'
-      - name: Verify contracts and local integration
+      - name: Install devnet and browser tooling
         run: |
           npm install -g @bloxbean/yaci-devkit@0.12.0
-          CARDANO_INIT_REQUIRE_DEVNET=1 just test
-          just build
-      - name: Build and test the app
+          npm --prefix frontend ci --no-audit --no-fund
+          npm --prefix frontend exec -- playwright install --with-deps chromium
+      - name: Verify contracts, production app and browser against Yaci
+        run: just verify-app
+      - name: Audit production and development dependencies
         run: |
-          npm --prefix frontend ci
-          just test-frontend
-          npm --prefix frontend run build
+          npm --prefix frontend audit --audit-level=high
           npm --prefix frontend audit --omit=dev --audit-level=high
+          npm --prefix off-chain audit --audit-level=high
           npm --prefix off-chain audit --omit=dev --audit-level=high
-      - name: Verify browser journeys
-        run: |
-          npm --prefix frontend exec playwright install -- --with-deps chromium
-          npm --prefix frontend run start -- --hostname 127.0.0.1 > /tmp/nexum-app.log 2>&1 &
-          app=$!
-          python3 -m http.server 4174 --bind 127.0.0.1 --directory examples/widget-host > /tmp/nexum-widget.log 2>&1 &
-          widget=$!
-          trap 'kill "$app" "$widget" 2>/dev/null || true' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://localhost:3000/api/health
-          curl --retry 15 --retry-connrefused --retry-delay 1 --fail http://localhost:4174/
-          npm --prefix frontend run test:browser
+      - name: Upload sanitized browser and Yaci evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nexum-local-verification
+          include-hidden-files: true
+          if-no-files-found: ignore
+          path: |
+            frontend/.nexum/browser-results/.last-run.json
+            frontend/.nexum/browser-results/**/test-failed-*.png
+            frontend/.nexum/yaci-evidence.json
+            frontend/.nexum/yaci-crash-evidence.json
+            frontend/.nexum/yaci-vesting-evidence.json
+            frontend/.nexum/yaci-verification.log

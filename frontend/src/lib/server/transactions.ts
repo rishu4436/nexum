@@ -1,16 +1,17 @@
 import "server-only";
 
 import { TxBuilder, addWitnesses, deserializeAddress, resolveTxHash, type BuiltTx, type UTxO } from "@meshsdk/core";
+import { Ed25519PublicKey, Ed25519Signature, HexBlob, Transaction, TransactionWitnessSet, TxCBOR } from "@meshsdk/core-cst";
 import { TeamVesting, teamVestingAddress } from "nexum-off-chain";
 import { z } from "zod";
 
-import { chainName, hash, launchId, paymentAddress, positive, quoteLaunch, safeSlug, type Position } from "../domain";
+import { chainName, hash, launchId, paymentAddress, positive, quoteLaunch, safeSlug } from "../domain";
 import { getChain, publishedVesting, readLaunch, saleAt, verifiedWallet, type Chain } from "./chain";
-import { credit, discardReview, getCampaign, intentByHash, intentById, linkMint, linkVesting, markSubmitting, pendingProjectIntent, projectForLaunch, readProject, saveIntent, updateIntent, userIntents, type Credit, type Intent, type IntentEvidence, type Session } from "./db";
+import { acquireSubmission, commitConfirmation, discardReview, finishSubmission, getCampaign, intentByHash, intentById, pendingProjectIntents, projectForLaunch, readProject, recordObservation, saveIntent, type Credit, type Intent, type IntentEvidence, type Observation, type Session } from "./db";
 import { HttpError } from "./http";
 
 const hex = z.string().regex(/^(?:[0-9a-f]{2})+$/).max(24_000);
-const wallet = z.object({ address: paymentAddress, utxos: z.array(hex).min(1).max(40), network: chainName });
+const wallet = z.object({ address: paymentAddress, utxos: z.array(hex).min(1).max(120), network: chainName });
 const projectId = z.uuid();
 const saleAction = z.enum(["contribute", "finalize", "settle", "refund", "recover-inventory"]);
 const vestingAction = z.enum(["vesting-lock", "vesting-claim", "vesting-recover"]);
@@ -18,6 +19,7 @@ export const transactionInput = z.object({
   wallet, action: z.enum(["initialize", ...saleAction.options, ...vestingAction.options]),
   projectId: projectId.optional(), saleId: launchId.optional(),
   lots: positive.optional(), receipt: hash.optional(), stateTx: hash.optional(), campaign: safeSlug.optional(),
+  vestingRef: z.string().regex(/^[0-9a-f]{64}#\d{1,5}$/).optional(),
 });
 export const submissionInput = z.object({ id: hash, witnesses: hex });
 
@@ -71,13 +73,17 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
       if (!project || !user || user.network !== chain.name || user.address !== owner || project.owner !== owner || project.network !== chain.name) {
         throw new HttpError(403, "Verify the project's founder wallet before this action");
       }
-      if (pendingProjectIntent(project.id, action)) throw new HttpError(409, "This draft already has a pending transaction. Check its status before retrying.");
+      const pending = pendingProjectIntents(project.id, action);
+      const observations = await Promise.all(pending.map((intent) => confirmTransaction(chain, intent)));
+      if (observations.some(({ status }) => status !== "expired" && status !== "rejected")) {
+        throw new HttpError(409, "This draft already has a review or submission. Check its transaction status before retrying.");
+      }
       evidence.projectId = project.id;
       if (action === "initialize") {
         if (project.mintTx) throw new HttpError(409, "This project already initialized its sale");
         const seed = payer.utxos.find((utxo) => utxo.output.address === owner && utxo.output.amount.length === 1 && BigInt(amount(utxo, "lovelace")) > 5_000_000n);
         if (!seed) throw new HttpError(409, "The founder change address needs a funded ADA input for one-shot issuance");
-        const id = `${chain.name}-${seed.input.txHash}-${seed.input.outputIndex}`;
+        const id = `${chain.name}-v2-${seed.input.txHash}-${seed.input.outputIndex}`;
         const sale = saleAt(chain, id, payer.wallet);
         const terms = project.terms;
         if (terms.closesAt <= chain.now) throw new HttpError(409, "Create a draft with a future close time");
@@ -146,6 +152,9 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
         if (!project) throw new HttpError(404, "This launch has no recorded team schedule");
         const vesting = await publishedVesting(chain, project, launch.policyId + launch.assetNameHex);
         if (!vesting?.current) throw new HttpError(409, "The current vesting output is unavailable or already spent");
+        if (input.vestingRef && input.vestingRef !== vesting.current.input.txHash + "#" + vesting.current.input.outputIndex) {
+          throw new HttpError(409, "This output is not the current authenticated vesting continuation");
+        }
         const principal = action === "vesting-claim" ? vesting.datum.beneficiary : vesting.datum.locker;
         if (principal.kind !== "key" || principal.hash !== payer.key) throw new HttpError(403, "This wallet cannot authorize the vesting action");
         const engine = new TeamVesting(chain.network, chain.provider);
@@ -154,8 +163,16 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
       }
     }
 
+    const body = Transaction.fromCbor(TxCBOR(built.tx)).body();
+    const ledgerStart = body.validityStartInterval() ?? null;
+    const ledgerEnd = body.ttl() ?? null;
+    const refs = [...body.inputs().toCore(), ...(body.collateral()?.toCore() ?? [])];
+    const inputKeys = payer.utxos.filter(({ input: ref }) => refs.some(({ txId, index }) => ref.txHash === txId && ref.outputIndex === index))
+      .map(({ output }) => deserializeAddress(output.address).pubKeyHash).filter(Boolean);
+    evidence.requiredKeys = [...new Set<string>([...inputKeys, ...(body.requiredSigners()?.toCore() ?? [])])].sort();
     const review = await inspect(chain, built, evidence, selection);
-    const expires = Math.min(Date.now() + 240_000, built.validity?.until ?? Infinity);
+    const ledgerExpiresAt = ledgerEnd === null ? null : new TxBuilder({ network: chain.network, provider: chain.provider }).timeAt(ledgerEnd);
+    const expires = Math.min(Date.now() + 180_000, ledgerExpiresAt ?? Infinity);
     if (expires <= Date.now()) throw new HttpError(409, "The transaction window expired. Request a fresh review.");
     let existing = intentByHash(built.txHash);
     if (existing?.status === "prepared" && existing.expires <= Date.now()) { discardReview(existing.id); existing = undefined; }
@@ -163,71 +180,152 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
       JSON.stringify(existing.evidence) !== JSON.stringify(evidence))) {
       throw new HttpError(409, "An earlier review already exists for this transaction body");
     }
-    const id = existing?.id ?? saveIntent({ hash: built.txHash, network: chain.name, owner, action, cbor: built.tx, evidence, expires });
-    return { id, cbor: built.tx, hash: built.txHash, title: titles[action], expiresAt: existing?.expires ?? expires, ...review };
+    const id = existing?.id ?? saveIntent({ hash: built.txHash, network: chain.name, owner, action, cbor: built.tx, evidence, expires, ledgerStart, ledgerEnd });
+    if (!id) throw new HttpError(409, "Another review for this action is already open");
+    return { id, cbor: built.tx, hash: built.txHash, title: titles[action], expiresAt: existing?.expires ?? expires, ledgerExpiresAt, ...review };
   } catch (error) {
     asIssue(error);
   }
 }
 
+export async function validateWitnesses(intent: Intent, input: string) {
+  let witnessSet: TransactionWitnessSet;
+  if (/^8[34]/.test(input)) {
+    const signed = Transaction.fromCbor(TxCBOR(input));
+    if (!signed.isValid() || signed.getId() !== intent.hash) throw new Error("Wallet changed the reviewed body");
+    witnessSet = signed.witnessSet();
+  } else witnessSet = TransactionWitnessSet.fromCbor(HexBlob(input));
+  const keys = new Map<string, string>();
+  for (const [rawKey, rawSignature] of witnessSet.vkeys()?.toCore() ?? []) {
+    const key = Ed25519PublicKey.fromHex(rawKey);
+    if (!key.verify(Ed25519Signature.fromHex(rawSignature), HexBlob(intent.hash))) throw new Error("Invalid transaction signature");
+    keys.set(key.hash().hex(), rawKey);
+  }
+  if (!keys.size || intent.evidence.requiredKeys?.some((key) => !keys.has(key))) throw new Error("Missing required transaction witness");
+  // Merge only verified vkeys. The review remains the source of scripts and redeemers.
+  const walletWitnesses = new TransactionWitnessSet();
+  if (witnessSet.vkeys()) walletWitnesses.setVkeys(witnessSet.vkeys()!);
+  const signed = await addWitnesses(intent.cbor, walletWitnesses.toCbor());
+  if (resolveTxHash(signed) !== intent.hash) throw new Error("Signed bytes do not match the reviewed transaction");
+  return signed;
+}
+
 export async function submitTransaction({ id, witnesses }: z.infer<typeof submissionInput>) {
   const intent = intentById(id);
   if (!intent) throw new HttpError(404, "Transaction review was not found");
-  if (intent.status === "submitted" || intent.status === "confirmed" || intent.status === "submitting") return { hash: intent.hash, status: intent.status };
-  if (intent.expires <= Date.now()) throw new HttpError(409, "Review expired. Build a new transaction.");
+  if (intent.status !== "prepared") return retryTransaction(intent);
+  if (intent.expires <= Date.now()) throw new HttpError(409, "The unsigned review expired. Request a fresh review.");
   const chain = await getChain();
   if (chain.name !== intent.network) throw new HttpError(409, "Transaction was reviewed for a different network");
   let signed: string;
-  try { signed = await addWitnesses(intent.cbor, witnesses); }
-  catch { throw new HttpError(400, "The wallet did not return a valid CIP-30 witness set"); }
-  if (resolveTxHash(signed) !== intent.hash) throw new HttpError(400, "Signed bytes do not match the reviewed transaction");
-  if (!markSubmitting(id)) throw new HttpError(409, "This transaction is already being submitted or review expired");
-  try {
-    const submitted = await chain.provider.submitTx(signed);
-    if (submitted !== intent.hash) throw new Error("unexpected transaction ID");
-    updateIntent(id, "submitted");
-    return { hash: intent.hash, status: "submitted" };
-  } catch {
-    return { hash: intent.hash, status: "submitting" };
+  try { signed = await validateWitnesses(intent, witnesses); }
+  catch { throw new HttpError(400, "The wallet did not return all valid signatures for this transaction review"); }
+  if (intent.ledgerEnd !== null && chain.slot >= intent.ledgerEnd) throw new HttpError(409, "The ledger validity window ended. Refresh and review again.");
+  return deliver(chain, intent, signed);
+}
+
+function providerError(error: unknown): { status?: number; detail: string } {
+  let source: unknown = error;
+  if (error instanceof Error) {
+    try { source = JSON.parse(error.message); } catch { /* Transport errors are uncertain. */ }
   }
+  if (typeof source === "string") {
+    const message = source;
+    try { source = JSON.parse(message); } catch { return { detail: message }; }
+  }
+  if (!source || typeof source !== "object") return { detail: "" };
+  const data = source as { status?: number; status_code?: number; message?: string; error?: unknown; response?: { status?: number; data?: unknown } };
+  const statuses = new Set([data.status_code, data.status, data.response?.status].filter((status) => status !== undefined));
+  let detail = "";
+  try {
+    detail = JSON.stringify([data.message, data.error, data.response?.data, data instanceof Error ? undefined : data]);
+  } catch { /* Unreadable responses are never definitive rejections. */ }
+  return { status: statuses.size === 1 ? statuses.values().next().value : undefined, detail };
+}
+
+export function bodyRejected(error: unknown) {
+  const { status, detail } = providerError(error);
+  return (status === 400 || status === 422) &&
+    detail.length <= 64_000 &&
+    !/BadInputs|OutsideValidity|TranslationLogicMissingInput|UnknownInput|already|mempool|timeout|temporar|unavailable|ValueNotConserved/i.test(detail) &&
+    /MissingVKeyWitnesses|InvalidWitnesses|FeeTooSmall|MaxTxSize/i.test(detail);
+}
+
+const observationState = (intent: Intent, slot: number) => ({
+  hash: intent.hash, status: intent.status, observation: intent.observation, observedAt: intent.observedAt,
+  canRetry: Boolean(intent.signed && ["submitting", "uncertain", "submitted", "unknown"].includes(intent.status) &&
+    (intent.ledgerEnd === null || slot < intent.ledgerEnd)),
+  saleId: intent.evidence.saleId, receipt: intent.evidence.receipt, outputIndex: intent.evidence.output?.index,
+});
+
+export async function retryTransaction(intent: Intent) {
+  const chain = await getChain();
+  const result = await confirmTransaction(chain, intent);
+  const current = intentById(intent.id) ?? intent;
+  if (!result.canRetry || result.observation !== "missing" || (current.ledgerEnd !== null && chain.slot >= current.ledgerEnd)) return result;
+  return deliver(chain, current);
+}
+
+async function deliver(chain: Chain, intent: Intent, signed?: string) {
+  const lease = acquireSubmission(intent.id, signed);
+  if (!lease) return observationState(intentById(intent.id) ?? intent, chain.slot);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const submitted = await Promise.race([chain.provider.submitTx(lease.signed), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Transport timeout")), 12_000);
+    })]);
+    if (submitted !== intent.hash) throw new Error("unexpected transaction ID");
+    finishSubmission(intent.id, lease.lease, "submitted");
+  } catch (error) {
+    finishSubmission(intent.id, lease.lease, "uncertain");
+    const current = intentById(intent.id) ?? intent;
+    const result = await confirmTransaction(chain, current);
+    if (intent.status === "prepared" && result.status === "uncertain" && result.observation === "missing" && bodyRejected(error)) {
+      recordObservation(intentById(intent.id) ?? current, "rejected", "missing");
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return observationState(intentById(intent.id) ?? intent, chain.slot);
 }
 
 export async function confirmTransaction(chain: Chain, intent: Intent) {
+  intent = intentById(intent.id) ?? intent;
   if (chain.name !== intent.network) throw new HttpError(409, "Transaction belongs to a different network");
-  if (!['submitting', 'submitted', 'confirmed'].includes(intent.status)) return { status: intent.status };
+  if (["prepared", "rejected", "expired"].includes(intent.status)) return observationState(intent, chain.slot);
+  function observed(status: Intent["status"], evidence: Observation, present = false) {
+    recordObservation(intent, status, evidence, undefined, present);
+    return observationState(intentById(intent.id) ?? intent, chain.slot);
+  }
+  let detail: { valid_contract?: boolean; slot?: number; hash?: string };
+  try {
+    detail = await chain.provider.get("txs/" + intent.hash);
+  } catch (error) {
+    if (providerError(error).status !== 404) return observed(intent.status === "confirmed" ? "unknown" : intent.status, "unavailable");
+    if (intent.confirmedSlot !== null || intent.status === "confirmed") {
+      return observed("unknown", chain.name === "preprod" ? "unavailable" : "rolled-back");
+    }
+    if (intent.acceptedAt !== null) return observed("unknown", "missing");
+    // A cached or delayed public index cannot prove that the ledger rejected this hash.
+    if (chain.name === "yaci" && intent.ledgerEnd !== null && chain.slot >= intent.ledgerEnd + 12) {
+      return observed("expired", "missing");
+    }
+    return observed(intent.status, "missing");
+  }
+  if (detail?.hash !== intent.hash) return observed("unknown", "unavailable");
+  if (detail.valid_contract === false) return observed("rejected", "mismatch", true);
   let outputs: UTxO[];
   try { outputs = await chain.provider.fetchUTxOs(intent.hash); }
-  catch { return { status: intent.status === "confirmed" ? "unknown" : "submitted" }; }
-  if (!outputs.length) return { status: intent.status === "confirmed" ? "unknown" : "submitted" };
+  catch { return observed("unknown", "unavailable", true); }
+  if (!outputs.length) return observed("unknown", "unavailable", true);
   const expected = intent.evidence.output;
   const actual = outputs.find((output) => output.input.outputIndex === expected?.index && output.output.address === expected?.address);
   if (!actual || !expected || (expected.unit && amount(actual, expected.unit) !== expected.quantity) ||
       amount(actual, "lovelace") !== expected.lovelace || (expected.datum && actual.output.plutusData !== expected.datum)) {
-    updateIntent(intent.id, "failed");
-    return { status: "failed" };
+    return observed("unknown", "mismatch", true);
   }
-  const { projectId, saleId } = intent.evidence;
-  if (intent.action === "initialize" && projectId && saleId) linkMint(projectId, saleId, intent.hash);
-  if (intent.action === "vesting-lock" && projectId) linkVesting(projectId, intent.hash, expected.index);
-  if (intent.action === "contribute") credit(intent);
-  updateIntent(intent.id, "confirmed");
-  return { status: "confirmed", saleId, receipt: intent.evidence.receipt, outputIndex: expected.index };
-}
-
-export async function walletPositions(chain: Chain, address: string): Promise<Position[]> {
-  const intents = userIntents(address, chain.name);
-  const contributed = intents.filter(({ action, status }) => action === "contribute" && status === "confirmed");
-  const results = await Promise.allSettled(contributed.slice(0, 30).map(async (intent) => {
-    const { receipt, saleId, principal, lots } = intent.evidence;
-    if (!receipt || !saleId || !principal || !lots) return;
-    const resolution = intents.find(({ action, status, evidence }) => ["settle", "refund"].includes(action) && status === "confirmed" && evidence.saleId === saleId && evidence.receipt === receipt);
-    const position: Position = { receipt, launchId: saleId, buyer: address, principal, lots, txHash: intent.hash, status: "locked" };
-    if (resolution) return { ...position, status: resolution.action === "settle" ? "claimed" : "refunded", txHash: resolution.hash } as Position;
-    const sale = saleAt(chain, saleId);
-    const [{ state }] = await Promise.all([sale.readState(), sale.readPosition(receipt)]);
-    return { ...position, status: state.outcome === "successful" ? "claimable" : state.outcome === "failed" ? "refundable" : "locked" } as Position;
-  }));
-  return results.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
+  commitConfirmation(intent, Number(detail.slot ?? chain.slot), chain.slot, expected.index);
+  return observationState(intentById(intent.id) ?? intent, chain.slot);
 }
 
 export async function reconcileCredits(chain: Chain | null, entries: Credit[]) {

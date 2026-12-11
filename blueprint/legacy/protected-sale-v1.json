@@ -1,0 +1,464 @@
+{
+  "preamble": {
+    "title": "nexum/on-chain",
+    "description": "On-chain validators for nexum",
+    "version": "0.0.0",
+    "plutusVersion": "v3",
+    "compiler": {
+      "name": "Aiken",
+      "version": "v1.1.24+bacbeb3"
+    },
+    "license": "Apache-2.0"
+  },
+  "validators": [
+    {
+      "title": "protected_sale.protected_sale.mint",
+      "redeemer": {
+        "title": "action",
+        "schema": {
+          "$ref": "#/definitions/protected_sale~1SaleMint"
+        }
+      },
+      "parameters": [
+        {
+          "title": "anchor",
+          "schema": {
+            "$ref": "#/definitions/cardano~1transaction~1OutputReference"
+          }
+        }
+      ],
+      "compiledCode": "59169c010100229800aba2aba1aba0aab9faab9eaab9dab9a48888889660033001300337540112232330010010032259800800c528456600266e3cdd71805000801c528c4cc008008c02c005005201091191919800800802112cc004006007132325980099b910060018acc004cdc7803000c4dd59805001401500844cc010010c03800d0081bae3008001300b0014024297adef6c60911980399bb037520046ea00052f5bded8c123007300800191803980418041804000c8c01cc020c02000644646600200200644b30010018a5eb8226644b3001300500289980580119802002000c4cc01001000500718050009805800a0109b87480026ebd30103d87a80009ba5480026e9520029b874800a46e50dd9800c8c01cc020c020c020c020c020c020c0200064600e60106010601060106010601060106010003230073008300830083008300830083008300830083008300800191803980418041804180418041804000c8c01cc020c020c020c020c020c020c020c020c0200064600e60106010601060100032300730083008300830083008300830083008300830080019b87480124600e60106010601060106010003375e980103d87980009b884800122222222222222222222222229800981000ccc07c0664446466446600400400244b3001001801c4c8c96600266e440180062b30013371e00c0031375a60480050054089133004004302800340886eb8c088004c0940050231980d8020018a400122259800980a000c52f5bded8c1133021337606ea400cdd31980c801000a5eb7bdb18101d4888c966002604800313259800980a980c98109baa00189bab301a3021375400316407c60460031640846602a6eb0c058c07cdd500192cc004cdd7981198101baa001003899baf30173020375400266e952004330220024bd704528203c91112cc004c054006200913232330010010062259800800c4cc094cdd81ba9006374c00697adef6c6089919912cc004cdc8804801456600266e3c02400a264b30013375e980101a000374c003100289981499bb037520146e9800400902519198008009bab30270042259800800c4cc0a8cdd81ba900a375001297adef6c6089919912cc004cdc8806801456600266e3c03400a264b30013370e00266e05200000d880144cc0b8cdd81ba900e375066e0000403400902a1bad302b00389981699bb0375201a6ea003001102944cc0b400ccc0140140050291bae3028001302d002302b00140a5133028337606ea4024dd3003002204889981400199802802800a048375c60460026050004604c0028120cc06800800501e48c040cc07cc03ccc07cdd4800a5eb80cc07d300103d87a80004bd70488c8cc00400400c896600200314c0103d87a80008992cc004c010006260286604600297ae08998018019812801203e30230014085223259800980a000c4c8c966002604a0050048b2044375c6046002603e6ea800e2b30013010001899192cc004c09400a0091640886eb8c08c004c07cdd5001c5901d203a301d37540049111111114c004c0a00266050605201329800a4500a44100800a00e9112cc004cdd7981598141baa00330060028980ccc004dd5981098141baa003801400500a4528204c912cc004c070c098dd500144c8c8c966002605c005133006302d003132598009810000c4c966002606000313232598009811800c4c966002606600313300b30320010098b2060302e3754005159800980f800c4c8c8ca60026eb4c0d00066eb4c0d000e6eb4c0d000922259800981c002403a2c81a860680026066002605c6ea800a2c816102c18161baa001302f0018b205a302b3754005159800980e000c56600260566ea800a00b1640b11640a48148c0a4dd5000c5902b1816000981600098139baa0028b204a48888a600260526ea80124444446464b30013371200600313375e6e98008dd34c004c02c0066eb8c0d4c0c8dd50034016008808a29410304c004006910100a44100404d3001006802c0110104888c9660026064003130310018b205e3302300329800981398171baa001801c00900648966002604260566ea800a26464646644b30013035003899804181a0028034590321bae3032001375a60640046064002606200260586ea800a2c8152453001980098029bad3015302c3754605e60586ea800600548810b4e4558554d5f535441544500a4004805a005375c604660586ea8c0bcc0b0dd5000ccdc11bad3016302c37540026eb4c058c0b0dd5181798161baa001402d22232598009819000c4c0c40062c8178cc08c00ca6002003003801200c4888888c966002604c00f1323322598009814800c56600260686ea803e0051640d51598009812800c56600260686ea803e0051640d5159800980e000c56600260686ea803e0051640d51640c88191032099912cc004c0a40062646644b3001302c3036375400313259800992cc004c0b8c0e0dd5181e181c9baa303230393754009159800980f000c56600266e2000520408acc006600266e3d2210b4e4558554d5f535441544500375c606060726ea80129429450374566002603c6eb4c08cc0e4dd5002456600266e25208092f401375a604060726ea80122b3001301e375a604a60726ea80122b3001337126eb4c094c0e4dd50021bad30283039375400915980099b89337046eb4c0a0c0e4dd50021bad3023303937540086eb4c0c4c0e4dd5002456600266e24dd69818981c9baa004483fbfffffffffffffffc062b30013371290001bad30273039375400915980099b88375a604e60726ea8010dd69812181c9baa0048acc004cdc49bad302430393754008907f7fffffffffffffff80c56600266e2520809bee02375a604460726ea80122b3001337126eb4c088c0e4dd5002241010149ddbda1df3e0315980099b89482024bd004dd69813181c9baa004899b893370066e08dd69814181c9baa004375a604060726ea8010dd69813181c9baa004482020293bb7b43be7c0629410374528206e8a5040dd14a081ba29410374528206e8a5040dd14a081ba29410374528206e8a5040dd14a081ba29410374528206e8a5040dd1640dc6e34dd71817981c1baa0038acc004cdd7981d981c1baa303b30383754606260706ea8c0ecc0e0dd500118159981d181d981c1baa0034bd704566002660686eb0c098c0e0dd500d9bae303b30383754007159800980f1818981c1baa0048acc004c0b4dd69817981c1baa0048acc004c0b4dd69818181c1baa0048acc004cdc39bad3022303837540086eb4c09cc0e0dd5001c56600266ebcdd3198199bab30223038375403600e6e98cc0ce60033001007a4410b4e4558554d5f535441544500a400480ca00f375c605e60706ea800e6eb4c0c0c0e0dd5001a02e0078acc004c0b400629463300101b9818981c1baa00398159981d1ba90073303a4c010c4b4e4558554d5f5354415445003303a4c103d87980004bd704dd71817981c1baa003800d2000403481b229410364528206c8a5040d914a081b229410364528206c8a5040d914a081b0cdc09bad302f3037375400466e08dd69813181b9baa002375a6042606e6ea800a2c81a8c0e0c0d4dd5000998091bac303830353754030466ebcc0e4c0d8dd500081e198024c004dd61815981a1baa017801d22010b4e4558554d5f53544154450040140071598009812800c4cdd79ba6002374c6606c66ec0dd49812181b981a1baa98009bac30373034375402f003a4410b4e4558554d5f535441544500402098010101004bd6f7b63045660026070005132325980099b8748004dd6981b00144c966002603e606c6ea8006264b300130293037375400313259800981e800c4c8cc03400456600266e1d2040371a00b13371e6eb8c0c4c0e8dd5000802c5282070303c0018b2074303837540031640d86074606e6ea80062c81a8c0b4c0d8dd51817981b1baa98009bac303930363754033005800a0148b2068375c6068002606e0051640d48191032198169bab301c3032375402a00260626ea8034c0c4dd50069bae3034303137540171598009811003c4c8cc88cc89660026056003132323259800981e80144cc040c0f000c0162c81d0dd6981d800981d800981b1baa0118acc004c09c0062b3001303637540230028b206e8acc004c0780062b3001303637540230028b206e8acc004cdc3a400c003159800981b1baa011801459037456600266e1d20080018acc004c0d8dd5008c00a2c81ba2c81a1034206840d081a04c966002605460686ea800626464b30013028303637540031325980099baf303b30383754606260706ea800cc0580062b3001302d3037375400b13298009114c004c054cdc0198020010009bad3029303c37540050039bae3033303c37540034800901b48888cdd79ba6330383756604e607a6ea801000cdd31981f99bb037520046ea00052f5bded8c1303c3039375400c9112cc004c0c4c0ecdd5000c4c96600266ebcc0d8c0f4dd5181b181e9baa008374c6601e00c0031980091119baf3301098009bac303730403754007002a4410b4e4558554d5f5354415445004044004003223375e98101a000374c660746eacc0a4c0fcdd5001000cc100c0f4dd5000cc0f0dd500c24444b300130360018991919912cc004c0e8c110dd500144ca6002607266090008660906ea0008cc120dd4800a5eb8330013758607a608c6ea80a601f001405d337006eb4c0f4c118dd50050012444b3001302f30423049375401b1598009817002c56600266e24004dd6981c18249baa304c3049375401b1598009919912cc004c0f4c12cdd500144cc8966002607e609a6ea8006264b3001337126eb4c0f4c13cdd5002001c56600266e2000c0062b3001337100026eb4c0e8c13cdd50024528c56600266e1c004dd6981d18279baa0048cc004c100c138dd5182418279baa3048304f375400d4a14a2826a294104d209a8a50413514a08268dd6982898271baa0018b2098375a609e60986ea8008c13cc130dd5182298261baa0038b2094304d304a3754609a60946ea8004c134c128dd5007181c18249baa02c8acc004cc114dd6181b98249baa02c375c609860926ea801a2b30019800816404a0094800900f456600266ebcc100c124dd500119ba548010cc12cc0eccc12c00d2f5c097ae08acc004c0f4c104c124dd5001456600266ebcc108c124dd50011ba698008094c130c124dd5006c00d0104660020590129919181f198269827001198269827000998269ba8003304f304f001304e0013049375401a806229410474528208e8a50411d14a0823a29410474528208e8a50411d14a0823a29410470c0d404e2c8218c118c10cdd50009bad304630470023045001304137540391598009819000c4c966002606660826ea8006264b30013029303c3043375400f15980099b89375a605c60866ea8010dd6982318219baa0028acc004cc014098032330010268064c8c8c0e0cc11cc120008cc11d6600200714c0103d87a80008a6103d87b8000410c6608e60900026608e6ea1660020071375a6078608a6ea802629000208630493049001304830480013043375400e80322941041452820828a50410466e24dd6981718211baa003375a607260846ea801a2c8200c110c104dd5182218209baa3030304137540491598009814800c4c966002608c003132325980099b8748004dd6982200144c8c966002605c608a6ea8006264b3001303830463754003132598009826000c4c8cc0700044c966002607c608660946ea803a2b3001302f375a608660946ea800a2b3001337126eb4c10cc128dd50011bad3042304a375401d15980099b8f375c608260946ea800801e2b30013375e608660946ea8c10cc128dd50031ba69800809c006004808a2b30019800816c04e6464607e6609c609e0046609c609e0026609c609e60a00026609c6ea0cdc09bad3044304c37540206eb4c114c130dd5002198271ba8337026eb4c0d8c130dd50081bad3045304c375400897ae0304f001304a375401c806a2b30019800816cc134c128dd50014c0f4cc130dd4809998261ba90073304c4c103d87a80004bd704dd7182098251baa00199b82375a608660946ea8008dd6981a18251baa0019bad3037304a375400280fa266ebcdd34c0040b6608660946ea8006607a660986ea404ccc130dd48039982626103d87b80004bd702054374c60466602400200514a082422941048452820908a50412114a08242294104845282090304c3049375401a6096003164124608e6ea80062c8228c124c118dd5000c59044181e18229baa303e3045375400330013758608e60886ea809e01b00140611641086eb8c108004c1140062c8218cc0f0dd5981598209baa02400a8acc004cdc3a401000313259800cc004c0a0c0ecc108dd5003528528a0808acc004c09c0062b30013303e3758606060846ea8094dd7182298211baa0038acc004cc01009402e2b30019800812c02e64646460706608e60900066608e60900046608e60900026608e609060920026608e607a608a6ea80252f5c06090002608e00260846ea801900546600204b303b3042375400730353304437520166608898010c4b4e4558554d5f535441544500330444c103d87d80004bd704dd7181c98211baa00399b82001375a605860846ea800e9000202e8a50410114a082022941040452820808a50410066e04dd6981598209baa005375a607260826ea8016294103f207e40fc81f91640ec607e60786ea80062646644b30015980099b8748100dc6801466002003008801202e8a5040f5159800cc00408a011002a4002802a264b30013028001899199119801001000912cc00400629422b30013375e6e98cc114c1180052f5bded8c06e98cc11400d2f5bded8c114a3133002002304700141048220dd5981618209baa02433760606466084608660806eaa60026eb0c10cc100dd5011c02691010b4e4558554d5f535441544500405097ae04c103d87b80008acc004cdc3a400c0031325980099baf4c0103d87b8000303a3041375400315980099baf303a304137540066e9a6002015304430413754003005402113375e6e9a600204930443041375400b3034330433752014660866ea4010cc10d30103d87c80004bd702042374c603466e00cc024c110c104dd50008029bad302e30413754608860826ea8006294103f4528207e3301030393040375530013758607260806ea808e0134890b4e4558554d5f535441544500405001314a081f103e181f1baa01a8b207a8b207a375c6068607a6ea8004c0d8c0f4dd5004181f981e1baa00140e822337046eb4c084c0e8dd50011bad3033303a37540031640d91640d86eb8c0e8c0dcdd5000c59035181c981b1baa303930363754605e606c6ea8004c0e0c0d4dd5000c59033198089bac30373034375402e466ebcc0e0c0d4dd500080198199baa00f303500130353036001303137540171640bc817888c966002603660646ea8006264b300130293033375400313259800981c800c4c8c9660026058606c6ea800a264646464653001375a607e003303f0049bad303f0039bad303f0024888966002608800b13259800981b18201baa00189919191919191919191919194c004dd69828000cdd718280064dd718280054dd69828004cdd698280044dd69828003cdd698280034dd69828002cdd698280024dd69828001cdd69828001244444444444b3001305c00c899817982d80b0992cc004c1380062b3001305937540390238b20b48acc004c1280062b3001305937540390238b20b48acc004c1040062b3001305937540390238b20b48b20ae415c82b8c15cdd500dc590590c140004c13c004c138004c134004c130004c12c004c128004c124004c120004c11c004c118004c104dd5000c5903f1821804c590410c0fc004c0f8004c0f4004c0f0004c0dcdd50014590350acc005660026054605c606c6ea801a266ebcc0bcc0d8dd50031ba6330080050018a5040d110018b206830380018b206c303437540031640c8606c60666ea80062c8188c0a4c0c8dd50010452689b2b200201",
+      "hash": "d0f053856a3ea0386b05800f7bdd57aeb6308eb277c001288c482534"
+    }
+  ],
+  "definitions": {
+    "ByteArray": {
+      "title": "ByteArray",
+      "dataType": "bytes"
+    },
+    "Data": {
+      "title": "Data",
+      "description": "Any Plutus data."
+    },
+    "Int": {
+      "dataType": "integer"
+    },
+    "Option<cardano/address/StakeCredential>": {
+      "title": "Option",
+      "anyOf": [
+        {
+          "title": "Some",
+          "description": "An optional value.",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/cardano~1address~1StakeCredential"
+            }
+          ]
+        },
+        {
+          "title": "None",
+          "description": "Nothing.",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "aiken/crypto/ScriptHash": {
+      "title": "ScriptHash",
+      "dataType": "bytes"
+    },
+    "aiken/crypto/VerificationKeyHash": {
+      "title": "VerificationKeyHash",
+      "dataType": "bytes"
+    },
+    "cardano/address/Address": {
+      "title": "Address",
+      "description": "A Cardano `Address` typically holding one or two credential references.\n\n Note that legacy bootstrap addresses (a.k.a. 'Byron addresses') are\n completely excluded from Plutus contexts. Thus, from an on-chain\n perspective only exists addresses of type 00, 01, ..., 07 as detailed\n in [CIP-0019 :: Shelley Addresses](https://github.com/cardano-foundation/CIPs/tree/master/CIP-0019/#shelley-addresses).",
+      "anyOf": [
+        {
+          "title": "Address",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "payment_credential",
+              "$ref": "#/definitions/cardano~1address~1PaymentCredential"
+            },
+            {
+              "title": "stake_credential",
+              "$ref": "#/definitions/Option<cardano~1address~1StakeCredential>"
+            }
+          ]
+        }
+      ]
+    },
+    "cardano/address/Credential": {
+      "title": "Credential",
+      "description": "A general structure for representing an on-chain `Credential`.\n\n Credentials are always one of two kinds: a direct public/private key\n pair, or a script (native or Plutus).",
+      "anyOf": [
+        {
+          "title": "VerificationKey",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/aiken~1crypto~1VerificationKeyHash"
+            }
+          ]
+        },
+        {
+          "title": "Script",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": [
+            {
+              "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+            }
+          ]
+        }
+      ]
+    },
+    "cardano/address/PaymentCredential": {
+      "title": "PaymentCredential",
+      "description": "A general structure for representing an on-chain `Credential`.\n\n Credentials are always one of two kinds: a direct public/private key\n pair, or a script (native or Plutus).",
+      "anyOf": [
+        {
+          "title": "VerificationKey",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/aiken~1crypto~1VerificationKeyHash"
+            }
+          ]
+        },
+        {
+          "title": "Script",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": [
+            {
+              "$ref": "#/definitions/aiken~1crypto~1ScriptHash"
+            }
+          ]
+        }
+      ]
+    },
+    "cardano/address/StakeCredential": {
+      "title": "StakeCredential",
+      "description": "Represent a type of object that can be represented either inline (by hash)\n or via a reference (i.e. a pointer to an on-chain location).\n\n This is mainly use for capturing pointers to a stake credential\n registration certificate in the case of so-called pointer addresses.",
+      "anyOf": [
+        {
+          "title": "Inline",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/cardano~1address~1Credential"
+            }
+          ]
+        },
+        {
+          "title": "Pointer",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": [
+            {
+              "title": "slot_number",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "transaction_index",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "certificate_index",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "cardano/assets/AssetName": {
+      "title": "AssetName",
+      "dataType": "bytes"
+    },
+    "cardano/assets/PolicyId": {
+      "title": "PolicyId",
+      "dataType": "bytes"
+    },
+    "cardano/transaction/OutputReference": {
+      "title": "OutputReference",
+      "description": "An `OutputReference` is a unique reference to an output on-chain. The `output_index`\n corresponds to the position in the output list of the transaction (identified by its id)\n that produced that output",
+      "anyOf": [
+        {
+          "title": "OutputReference",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "transaction_id",
+              "$ref": "#/definitions/ByteArray"
+            },
+            {
+              "title": "output_index",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "giftcard/Action": {
+      "title": "Action",
+      "description": "Redeemer for the gift-card minting policy.",
+      "anyOf": [
+        {
+          "title": "Mint",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "Burn",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        }
+      ]
+    },
+    "protected_sale/Outcome": {
+      "title": "Outcome",
+      "anyOf": [
+        {
+          "title": "Open",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "Successful",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        },
+        {
+          "title": "Failed",
+          "dataType": "constructor",
+          "index": 2,
+          "fields": []
+        }
+      ]
+    },
+    "protected_sale/Position": {
+      "title": "Position",
+      "anyOf": [
+        {
+          "title": "Position",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "buyer",
+              "$ref": "#/definitions/cardano~1address~1Address"
+            },
+            {
+              "title": "lots",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "receipt",
+              "$ref": "#/definitions/cardano~1assets~1AssetName"
+            }
+          ]
+        }
+      ]
+    },
+    "protected_sale/SaleDatum": {
+      "title": "SaleDatum",
+      "anyOf": [
+        {
+          "title": "SaleState",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "$ref": "#/definitions/protected_sale~1State"
+            }
+          ]
+        },
+        {
+          "title": "Contribution",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": [
+            {
+              "$ref": "#/definitions/protected_sale~1Position"
+            }
+          ]
+        }
+      ]
+    },
+    "protected_sale/SaleMint": {
+      "title": "SaleMint",
+      "anyOf": [
+        {
+          "title": "Initialize",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": []
+        },
+        {
+          "title": "IssueReceipt",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        },
+        {
+          "title": "BurnReceipt",
+          "dataType": "constructor",
+          "index": 2,
+          "fields": []
+        }
+      ]
+    },
+    "protected_sale/SaleSpend": {
+      "title": "SaleSpend",
+      "anyOf": [
+        {
+          "title": "Contribute",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "buyer",
+              "$ref": "#/definitions/cardano~1address~1Address"
+            },
+            {
+              "title": "lots",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        },
+        {
+          "title": "Finalize",
+          "dataType": "constructor",
+          "index": 1,
+          "fields": []
+        },
+        {
+          "title": "Settle",
+          "dataType": "constructor",
+          "index": 2,
+          "fields": []
+        },
+        {
+          "title": "Refund",
+          "dataType": "constructor",
+          "index": 3,
+          "fields": []
+        },
+        {
+          "title": "RecoverInventory",
+          "dataType": "constructor",
+          "index": 4,
+          "fields": []
+        }
+      ]
+    },
+    "protected_sale/State": {
+      "title": "State",
+      "anyOf": [
+        {
+          "title": "State",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "terms",
+              "$ref": "#/definitions/protected_sale~1Terms"
+            },
+            {
+              "title": "outcome",
+              "$ref": "#/definitions/protected_sale~1Outcome"
+            },
+            {
+              "title": "raised",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "outstanding",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "inventory",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    },
+    "protected_sale/Terms": {
+      "title": "Terms",
+      "anyOf": [
+        {
+          "title": "Terms",
+          "dataType": "constructor",
+          "index": 0,
+          "fields": [
+            {
+              "title": "founder",
+              "$ref": "#/definitions/aiken~1crypto~1VerificationKeyHash"
+            },
+            {
+              "title": "treasury",
+              "$ref": "#/definitions/cardano~1address~1Address"
+            },
+            {
+              "title": "token_name",
+              "$ref": "#/definitions/cardano~1assets~1AssetName"
+            },
+            {
+              "title": "supply",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "lot_tokens",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "lot_lovelace",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "min_lots",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "cap_lots",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "opens_at",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "closes_at",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "state_deposit",
+              "$ref": "#/definitions/Int"
+            },
+            {
+              "title": "position_deposit",
+              "$ref": "#/definitions/Int"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

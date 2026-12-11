@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 
 import { description, formatAda, formatUnits, parseAda, saleTerms, shortId, vestingTerms, type ChainName, type ProjectDescription, type SaleTerms, type VestingTerms } from "@/lib/domain";
-import { holdBrowserNetwork, textHex, walletMessage } from "@/lib/wallet";
+import { walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
 import { Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
 import { TransactionAction } from "./checkout";
@@ -45,10 +45,8 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
     if (!app.wallet) return onConnect();
     setBusy(true); setError("");
     try {
-      await holdBrowserNetwork(app.wallet.api);
-      if (await app.wallet.api.getChangeAddress() !== app.wallet.addressHex) throw new Error("Wallet account changed. Reconnect first.");
       const { id, message } = await api<{ id: string; message: string }>("auth/challenge", { address: app.wallet.address, network: app.network });
-      const proof = await app.wallet.api.signData(app.wallet.addressHex, textHex(message));
+      const proof = await app.wallet.signData(message);
       await api("auth/verify", { id, ...proof });
       app.refresh();
     } catch (cause) { setError(walletMessage(cause)); }
@@ -57,7 +55,8 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
 
   let content;
   if (section === "developers") content = <WidgetDocs />;
-  else if (app.demo) content = <><Heading title="Creator Studio" subtitle="Project drafts, launch controls, and distribution." /><div className="three-grid"><Metric label="Sample public launches" value={String(app.launches.length)} /><Metric label="Demo wallet transactions" value="0" /><Metric label="Workspace" value="Simulation" /></div><section className="section"><Empty title="Explore founder tooling safely" description="Demo launches are available in App. Exit demo and verify a testnet wallet to create a Studio draft."><Link href="/launches" className="button secondary">See sample launches <ArrowRight size={15} /></Link></Empty></section></>;
+  else if (app.demo) content = <><Heading title="Creator Studio" subtitle="Project drafts, launch controls, and distribution." /><div className="three-grid"><Metric label="Sample public launches" value={String(app.launches.length)} /><Metric label="Demo wallet transactions" value="0" /><Metric label="Workspace" value="Simulation" /></div><section className="section"><Empty title="Explore founder tooling" description="Explore a sample launch and its Passport. Founder drafts and wallet approvals belong to Live."><Link href="/launches" className="button secondary">See sample launches <ArrowRight size={15} /></Link></Empty></section></>;
+  else if (app.host.readOnly) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><Empty title="Preprod setup pending" description="Studio will open for founder drafts and wallet approvals after the Preprod provider and storage are configured." /></>;
   else if (!verified) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><ErrorNotice message={error} />
     <Empty title={app.wallet ? "Verify project ownership" : "Connect a founder wallet"} description={app.wallet ? "Sign a Studio login challenge. Funding and contract actions each require their own wallet approval." : "Explore App publicly or connect a testnet wallet to create and manage projects."}>
       <button className="button primary" onClick={verify} disabled={busy}>{app.wallet ? <ShieldCheck size={17} /> : <Wallet size={17} />}{busy ? "Waiting for signature…" : app.wallet ? "Verify wallet" : "Connect wallet"}</button>

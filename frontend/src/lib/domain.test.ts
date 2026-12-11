@@ -15,7 +15,8 @@ describe("protection and amount boundaries", () => {
 
   it("keeps a sale network in its canonical identity", () => {
     const id = `preprod-${"a".repeat(64)}-1`;
-    expect(parseLaunchId(id)).toEqual({ network: "preprod", anchor: { txHash: "a".repeat(64), outputIndex: 1 } });
+    expect(parseLaunchId(id)).toEqual({ network: "preprod", version: 1, anchor: { txHash: "a".repeat(64), outputIndex: 1 } });
+    expect(parseLaunchId(id.replace("preprod-", "preprod-v2-"))).toEqual({ network: "preprod", version: 2, anchor: { txHash: "a".repeat(64), outputIndex: 1 } });
     expect(() => parseLaunchId(id.replace("preprod", "mainnet"))).toThrow();
   });
 

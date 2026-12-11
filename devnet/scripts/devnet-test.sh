@@ -17,12 +17,14 @@
 set -eu
 
 API_URL="http://localhost:8080/api/v1/"
-LOG=".yaci-devnet.log"
+RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nexum-devnet.XXXXXXXX")"
+LOG="$RUN_DIR/yaci.log"
 # Written by the npm `yaci-devkit` wrapper; a later `yaci-devkit` run kills the
 # PID it names.
 YACI_PIDFILE="$HOME/.yaci-cli/yaci-cli.pid"
 
 if ! command -v yaci-devkit >/dev/null 2>&1; then
+  rmdir "$RUN_DIR"
   if [ -n "${CARDANO_INIT_REQUIRE_DEVNET:-}" ]; then
     echo "✗ yaci-devkit is not installed, but CARDANO_INIT_REQUIRE_DEVNET is set."
     echo "  Install it: npm install -g @bloxbean/yaci-devkit"
@@ -35,6 +37,7 @@ if ! command -v yaci-devkit >/dev/null 2>&1; then
 fi
 
 DEVNET_PID=""
+APP_GATE_PID=""
 
 # Is any of these PIDs (or `-PGID` process groups) still alive?
 any_alive() {
@@ -97,11 +100,12 @@ teardown() {
   status=${1:-$?}
   trap - EXIT INT TERM # run once, even when a signal's exit re-fires EXIT
   if [ "$status" -ne 0 ]; then
-    echo "Recent devnet log:"
-    tail -n 80 "$LOG" 2>/dev/null || true
+    echo "Devnet verification failed. Raw logs may contain test wallet material and were excluded."
   fi
+  if [ -n "$APP_GATE_PID" ]; then kill -TERM "-$APP_GATE_PID" 2>/dev/null || true; fi
   echo "Tearing down the ephemeral devnet ..."
   stop_devnet
+  rm -rf -- "$RUN_DIR"
   exit "$status"
 }
 trap teardown EXIT
@@ -109,15 +113,16 @@ trap 'teardown 130' INT
 trap 'teardown 143' TERM
 
 echo "Starting ephemeral Yaci devnet (logs: $LOG) ..."
+node -e 'Promise.all([8080,10000].map(port => fetch("http://localhost:"+port,{signal:AbortSignal.timeout(1500)}).then(()=>true,()=>false))).then(ports=>{if(ports.some(Boolean)){console.error("A local chain is already using the verification ports");process.exitCode=1;}})'
 # Start the devnet in its own process group (its PGID is its PID), so
 # stop_devnet can stop all of it at once. `setsid` does this on Linux; job
 # control does it elsewhere (macOS), but dash turns job control off when
 # there is no terminal, as in CI.
 if command -v setsid >/dev/null 2>&1; then
-  nohup setsid yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  (cd "$RUN_DIR" && exec nohup setsid yaci-devkit up --enable-yaci-store) >"$LOG" 2>&1 &
 else
   set -m 2>/dev/null
-  nohup yaci-devkit up --enable-yaci-store >"$LOG" 2>&1 &
+  (cd "$RUN_DIR" && exec nohup yaci-devkit up --enable-yaci-store) >"$LOG" 2>&1 &
   set +m
 fi
 DEVNET_PID=$!
@@ -165,7 +170,7 @@ const probe = async () => {
         signal: AbortSignal.timeout(20000),
       });
       if (res.ok) process.exit(0);
-      lastFaucet = 'HTTP ' + res.status + ' ' + (await res.text());
+      lastFaucet = 'HTTP ' + res.status;
     }
   } catch (err) {
     if (chainReady) lastFaucet = String(err);
@@ -194,3 +199,15 @@ for component in off-chain protocol; do
       just -f "../$component/Justfile" test
   fi
 done
+
+if [ "${NEXUM_FULL_APP:-}" = 1 ]; then
+  if ! command -v setsid >/dev/null 2>&1; then
+    echo "The full application gate requires Linux setsid."
+    exit 1
+  fi
+  INDEXER_URL="$API_URL" YACI_INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
+    setsid sh ../frontend/scripts/verify-yaci.sh "$RUN_DIR" &
+  APP_GATE_PID=$!
+  wait "$APP_GATE_PID"
+  APP_GATE_PID=""
+fi

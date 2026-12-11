@@ -7,7 +7,7 @@ export const policy = z.string().regex(/^[0-9a-f]{56}$/);
 export const quantity = z.string().regex(/^(0|[1-9]\d{0,18})$/);
 export const positive = quantity.refine((value) => value !== "0", "Enter a positive amount");
 export const paymentAddress = z.string().regex(/^addr_test1[0-9a-z]{30,110}$/);
-export const launchId = z.string().regex(/^(preprod|yaci)-[0-9a-f]{64}-(0|[1-9]\d{0,4})$/);
+export const launchId = z.string().regex(/^(preprod|yaci)-(?:v2-)?[0-9a-f]{64}-(0|[1-9]\d{0,4})$/);
 export const assetId = z.string().regex(/^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/);
 export const safeSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
 
@@ -87,8 +87,30 @@ export interface Position {
   buyer: string;
   lots: string;
   principal: string;
-  status: "locked" | "claimable" | "refundable" | "claimed" | "refunded";
+  status: "locked" | "claimable" | "refundable" | "claimed" | "refunded" | "pending";
   txHash?: string;
+  contributionHash?: string;
+  observation?: "verified" | "pending" | "unavailable";
+  observedAt?: number;
+}
+
+export interface BeneficiaryVesting {
+  launchId: string;
+  originalHash: string;
+  originalIndex: number;
+  currentRef?: string;
+  resolutionHash?: string;
+  policyId: string;
+  assetNameHex: string;
+  name: string;
+  beneficiary: string;
+  allocation: string;
+  remaining: string | null;
+  claimable: string | null;
+  startsAt: number;
+  endsAt: number;
+  recoveryAt: number;
+  status: "not-started" | "vesting" | "fully-vested" | "claimed" | "recovered" | "unavailable";
 }
 
 export interface Quote {
@@ -109,8 +131,19 @@ export interface PreparedTransaction {
   title: string;
   fee: string;
   expiresAt: number;
+  ledgerExpiresAt?: number | null;
   collateral?: string;
   outputs: { address: string; value: { unit: string; quantity: string }[] }[];
+}
+
+export interface TransactionObservation {
+  hash: string;
+  status: string;
+  observation?: string | null;
+  observedAt?: number | null;
+  canRetry?: boolean;
+  saleId?: string;
+  receipt?: string;
 }
 
 const ADA = 1_000_000n;
@@ -163,8 +196,10 @@ export function quoteLaunch(launch: Launch, lotsString: string, now: number): Qu
 }
 
 export function parseLaunchId(id: string) {
-  const [network, txHash, index] = launchId.parse(id).split("-");
-  return { network: chainName.parse(network), anchor: { txHash: hash.parse(txHash), outputIndex: Number(index) } };
+  const [network, ...rest] = launchId.parse(id).split("-");
+  const version: 1 | 2 = rest[0] === "v2" ? 2 : 1;
+  const [txHash, index] = version === 2 ? rest.slice(1) : rest;
+  return { network: chainName.parse(network), version, anchor: { txHash: hash.parse(txHash), outputIndex: Number(index) } };
 }
 
 export function shortId(value: string, length = 9): string {

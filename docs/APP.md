@@ -6,11 +6,19 @@ NEXUM has a public App, an authenticated Creator Studio, and a versioned embed l
 
 Copy `frontend/.env.example` to `frontend/.env.local` and run `just frontend` from Linux or Ubuntu under WSL. The recipe builds the project blueprint and SDK, installs the locked frontend dependencies, and serves [localhost](http://localhost:3000). Required tools include Aiken 1.1.24, Node.js 22.13 or later, `just`, and npm.
 
-For local execution, start Yaci DevKit 0.12.0 before opening the site. Set `CARDANO_NETWORK=yaci` and `CARDANO_PROVIDER=yaci`. The example points at the loopback indexer and admin service. Use dedicated local test wallets funded by the Yaci faucet. For Preprod, set `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=blockfrost` or `demeter`, and supply your own server-side `CARDANO_PROVIDER_API_KEY`. The wallet must have UTxOs on the same chain. The app checks the provider network and resolves candidate wallet inputs against its unspent outputs before building.
+For local execution, start Yaci DevKit 0.12.0 before opening the site. Set `CARDANO_NETWORK=yaci` and `CARDANO_PROVIDER=yaci`. The example points at the loopback indexer and admin service. Use dedicated local test wallets funded by the Yaci faucet. For Preprod, set `CARDANO_NETWORK=preprod` and `CARDANO_PROVIDER=demeter` in `frontend/.env.local`, then assign `DEMETER_API_KEY` the key from your Cardano Preprod Blockfrost-compatible port. See the [Preprod verification guide](PREPROD.md). The wallet must have UTxOs on the same chain. The app checks the provider network and resolves candidate wallet inputs against its unspent outputs before building.
 
 The database defaults to `frontend/.nexum`. For a hosted long-running service, set `NEXUM_DATA_DIR` to a persistent volume and `NEXUM_APP_ORIGIN` to the exact HTTPS app origin. Browser requests never need the provider key. Keep `.env.local`, database files, devnet logs and wallet material local.
 
 See the [architecture and API map](ARCHITECTURE.md), [security assumptions](SECURITY.md), [widget interface](WIDGET.md), and [Preprod verification checklist](PREPROD.md).
+
+Public discovery works without a wallet. From a Live transaction or the wallet dialog, choose a CIP-30 extension or the NuFi Google option when the Preprod instance enables it. The connected dialog shows the receive address and funding guidance. Studio requires a separate one-use wallet signature to prove project ownership. A separate beneficiary uses **Portfolio → Beneficiary vesting** to review and claim from a registered lock.
+
+## Separate hosted sites
+
+Use `NEXUM_HOST_MODE=demo` for a dedicated simulation site. It starts in Demo, stores virtual balances in the browser, and rejects server-side wallet and chain requests. Use `NEXUM_HOST_MODE=live` for the separate Preprod site. It ignores Demo preferences and serves verified launch data when a provider is configured. Set `NEXUM_DEMO_ORIGIN` and `NEXUM_LIVE_ORIGIN` to link the sites.
+
+Use `NEXUM_READ_ONLY=true` for a public Live preview while provider access and persistent storage are pending. Enable wallet actions only after the Live service has a working Preprod provider and its own durable `NEXUM_DATA_DIR`. Local development uses `NEXUM_HOST_MODE=both` by default.
 
 ## Launch workflow
 
@@ -33,6 +41,12 @@ Studio generates a Magic Link and the versioned SDK snippet once a launch is pub
 Pass `campaign` to attribute a confirmed receipt to an active project campaign. Points have no monetary value. A counted wallet is an observed payment address. The cross-origin preview displays terms and pricing, then opens a first-party tab for wallet review. Credentials, witnesses and unsigned transaction bytes stay outside the host page.
 
 ## Tests and capabilities
+
+Run `just verify-app` on Linux or Ubuntu under WSL with Node.js 24, Aiken 1.1.24, `just`, Yaci DevKit 0.12.0, Python 3, and Playwright Chromium. First install browser dependencies with `npm --prefix frontend ci` and `npm --prefix frontend exec -- playwright install --with-deps chromium`. The gate uses local ports 3000, 4174, 8080 and 10000. The test bridge signs with throwaway Yaci accounts. Browser and API evidence from this gate covers local behavior.
+
+The gate follows 17 partial vesting claims, settles a receipt on a launch initialized with the frozen v1 validator, and checks fresh Live Checkout and Passport tabs from a saved Demo preference. A loopback proxy forwards a signed transaction to Yaci and holds the successful response. The test kills Next.js before it writes completion, restarts it with the existing SQLite data, and confirms the original hash with one total provider submission.
+
+Portfolio discovers contributions recorded by this NEXUM database and explicitly recovered receipts. Use the launch ID, receipt and original contribution transaction hash to recover a position whose creation lies outside the indexer's bounded recent-history query. Provider errors keep the last verified observation visible. The transaction tracker can resend the exact previously approved signed bytes for an uncertain submission.
 
 `just build` compiles Aiken and the off-chain library. `CARDANO_INIT_REQUIRE_DEVNET=1 just test` exercises the protected-sale protocol on Yaci. Run `just test-frontend` from a checkout with frontend dependencies installed. The frontend includes a Playwright suite for desktop, mobile and the cross-origin demo host, plus `node frontend/tests/yaci-live.mjs` for the application API against a separately running Yaci chain and app. The live fixture uses fresh local headless wallets.
 

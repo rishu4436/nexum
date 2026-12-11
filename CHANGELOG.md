@@ -4,7 +4,23 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
-Preprod wallet verification and release evidence are pending.
+- Preload NuFi when the Preprod wallet chooser opens and show the Google approval steps while the widget starts. Keep the Studio wallet chooser within the mobile viewport and place the progress notice behind the NuFi widget.
+
+- Use Demeter by TxPipe for public Cardano Preprod. Keep the port key server-side, verify chain identity and protocol parameters, and retain signed transactions through throttling and delayed indexing.
+
+- Allow extension wallets to connect and display their receive address on the read-only Live site while Preprod transaction access is pending.
+- Separate hosted Demo and Live sites. Demo stays in simulation, and the Live preview ignores Demo state and disables signing until Preprod setup is ready.
+- Preserve signed submission evidence through contradictory provider errors, delayed transaction outputs, and restarts after provider acceptance. Recover finite ledger bounds from verified legacy transaction bytes.
+- Keep unresolved positions visible ahead of resolved history and retain the last Portfolio view during a failed request. Verify seventeen consecutive partial vesting claims.
+- Bound and cancel NuFi startup, discard late connection responses, and preserve Live context in fresh widget Checkout and Passport tabs.
+- Verify a full legacy v1 contribution and resolution lifecycle and exercise a production crash between provider acceptance and the local completion write.
+- Integrated NuFiConnect Google onboarding for explicitly enabled Preprod deployments and moved extension wallets onto the same CIP-30 review and signing flow.
+- Added a durable submission record with signed-byte retry, ledger slot bounds, restart recovery, and alpha.2 database migration.
+- Added beneficiary vesting in Portfolio. Trace the registered original lock through authenticated spends and reconcile buyer receipts independently of the resolver.
+- Isolate explicit Live checkout and widget links from remembered Demo state. Keep mobile navigation and wallet controls within narrow viewports.
+- Keep an open wallet review visible when account validation refreshes launch data, and show transaction confirmation before refreshing the originating action.
+- Harden new sale payout addresses in validator v2 and preserve existing IDs with a frozen v1 blueprint.
+- Added the production Yaci application gate with sanitized artifacts. Updated Vitest and Vite. The full and production-only audits for both npm packages returned zero findings. Real Preprod wallet verification remains pending.
 
 ## 0.1.0-alpha.2 (2026-12-11)
 

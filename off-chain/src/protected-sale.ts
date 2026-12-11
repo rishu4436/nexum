@@ -31,7 +31,7 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
-import { bundledBlueprint } from "./blueprint.generated.js";
+import { bundledBlueprint, legacySaleBlueprint } from "./blueprint.generated.js";
 import {
   findValidator,
   LANGUAGE_VERSION,
@@ -146,9 +146,11 @@ export class ProtectedSale {
     provider: GiftCardProvider;
     wallet: TxWallet;
     network: NetworkInput;
+    version?: 1 | 2;
   }) {
-    if (!bundledBlueprint) throw new Error("Build the on-chain blueprint before using ProtectedSale");
-    const compiled = findValidator(bundledBlueprint, "protected_sale.mint");
+    const blueprint = input.version === 1 ? legacySaleBlueprint : bundledBlueprint;
+    if (!blueprint) throw new Error("Build the on-chain blueprint before using ProtectedSale");
+    const compiled = findValidator(blueprint, "protected_sale.mint");
     const { txHash, outputIndex } = input.anchor;
     const code = applyParamsToScript(compiled, [outputReference(txHash, outputIndex)], "JSON");
     this.script = { code, version: LANGUAGE_VERSION };
@@ -175,6 +177,7 @@ export class ProtectedSale {
     const excess = terms.supply - terms.capLots * terms.lotTokens;
     const parts = [
       spend.pubKey({ utxo: anchor }), guard.pubKey({ keyHash: founder }),
+      await this.freshValidity(),
       this.mintAssets(MINT.initialize, { [STATE_MARKER]: 1n, [name]: terms.supply }),
       this.stateOutput(state),
     ];
@@ -222,7 +225,7 @@ export class ProtectedSale {
     if (await this.latestSlot() < slot) throw new Error("The sale has not reached its close");
     const succeeded = state.raised >= state.terms.minLots;
     return this.builder.build([
-      this.spendOutput(utxo, SPEND.finalize), validity({ invalidBefore: slot }),
+      this.spendOutput(utxo, SPEND.finalize), await this.freshValidity(slot),
       this.stateOutput({ ...state, outcome: succeeded ? "successful" : "failed", outstanding: succeeded ? state.raised : 0n }),
     ], { payer: this.input.wallet });
   }
@@ -235,6 +238,7 @@ export class ProtectedSale {
     const { treasury, tokenNameHex, lotTokens, lotLovelace, positionDeposit } = state.terms;
     return this.builder.build([
       this.spendOutput(utxo, SPEND.settle), this.spendOutput(positionUtxo, SPEND.settle),
+      await this.freshValidity(),
       this.mintAssets(MINT.burn, { [receipt]: -1n }),
       this.stateOutput({ ...state, inventory: state.inventory - lots, outstanding: state.outstanding - lots }),
       this.payment(buyer, receipt, PAYMENT.tokens, { lovelace: positionDeposit, [this.policyId + tokenNameHex]: lots * lotTokens }),
@@ -250,6 +254,7 @@ export class ProtectedSale {
     const deposit = state.terms.positionDeposit;
     return this.builder.build([
       referenceInput({ utxo }), this.spendOutput(positionUtxo, SPEND.refund),
+      await this.freshValidity(),
       this.mintAssets(MINT.burn, { [receipt]: -1n }),
       this.payment(position.buyer, receipt, PAYMENT.refund, { lovelace: principal + deposit }),
     ], { payer: this.input.wallet });
@@ -262,6 +267,7 @@ export class ProtectedSale {
     const { founder, treasury, tokenNameHex, lotTokens } = state.terms;
     return this.builder.build([
       this.spendOutput(utxo, SPEND.recover), guard.pubKey({ keyHash: founder }),
+      await this.freshValidity(),
       this.stateOutput({ ...state, inventory: state.outstanding }),
       this.payment(this.decodeAddress(treasury), STATE_MARKER, PAYMENT.inventory, {
         lovelace: PAYMENT_LOVELACE, [this.policyId + tokenNameHex]: available * lotTokens,
@@ -283,11 +289,28 @@ export class ProtectedSale {
   async readPosition(receipt: string): Promise<{ utxo: UTxO; position: Position }> {
     if (!/^[0-9a-f]{64}$/.test(receipt)) throw new Error("Invalid receipt identifier");
     const utxo = await this.readMarkedOutput(this.policyId + receipt, "position");
+    return { utxo, position: this.readPositionOutput(utxo, receipt) };
+  }
+
+  readPositionOutput(utxo: UTxO, receipt: string): Position {
+    if (utxo.output.address !== this.address || !utxo.output.amount.some(({ unit, quantity }) => unit === this.policyId + receipt && quantity === "1")) {
+      throw new Error("The output does not hold the authenticated receipt");
+    }
     const datum = readDatum<PositionData>(utxo);
     const [record] = datum.fields;
     const [buyer, lots, receiptData] = record.fields;
     if (Number(datum.constructor) !== 1 || Number(record.constructor) !== 0 || receiptData.bytes !== receipt) throw new Error("Invalid sale position datum");
-    return { utxo, position: { buyer: this.decodeAddress(buyer), lots: BigInt(lots.int), receipt } };
+    return { buyer: this.decodeAddress(buyer), lots: BigInt(lots.int), receipt };
+  }
+
+  payoutKind(utxo: UTxO, receipt: string) {
+    if (!utxo.output.plutusData) return;
+    try {
+      const tag = readDatum<ConStr<0, [BuiltinByteString, BuiltinByteString, ConStr<number, []>]>>(utxo);
+      if (Number(tag.constructor) !== 0 || tag.fields[0].bytes !== this.policyId || tag.fields[1].bytes !== receipt) return;
+      const purpose = Number(tag.fields[2].constructor);
+      return purpose === PAYMENT.tokens ? "claimed" : purpose === PAYMENT.refund ? "refunded" : purpose === PAYMENT.principal ? "treasury" : undefined;
+    } catch { /* An unrelated output may contain arbitrary data. */ }
   }
 
   private stateOutput(state: SaleState) {
@@ -341,5 +364,10 @@ export class ProtectedSale {
     const slot = Number(block?.slot);
     if (!Number.isSafeInteger(slot) || slot < 0) throw new Error("The provider did not supply a valid latest block slot");
     return slot;
+  }
+
+  private async freshValidity(invalidBefore?: number) {
+    const latest = await this.latestSlot();
+    return validity({ invalidBefore, invalidHereafter: this.builder.slotAt(this.builder.timeAt(latest) + 240_000, "down") });
   }
 }

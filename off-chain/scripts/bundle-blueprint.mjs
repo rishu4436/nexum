@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const blueprintPath = resolve(here, "..", "..", "blueprint", "plutus.json");
+const legacyPath = resolve(here, "..", "..", "blueprint", "legacy", "protected-sale-v1.json");
 const outPath = resolve(here, "..", "src", "blueprint.generated.ts");
 
 const header =
@@ -33,4 +34,5 @@ if (existsSync(blueprintPath)) {
 }
 
 mkdirSync(dirname(outPath), { recursive: true });
-writeFileSync(outPath, header + body);
+const legacy = JSON.parse(readFileSync(legacyPath, "utf-8"));
+writeFileSync(outPath, header + body + `\nexport const legacySaleBlueprint: Blueprint = ${JSON.stringify(legacy, null, 2)};\n`);

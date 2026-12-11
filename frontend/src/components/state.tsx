@@ -1,11 +1,12 @@
 "use client";
 
-import { bech32 } from "@scure/base";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { holdBrowserNetwork, installedWallets, type BrowserWallet, type WalletSession } from "@/lib/wallet";
+import { connectSocialWallet, connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, WalletIdentityError, type WalletSession } from "@/lib/wallet";
 import { newDemo, readDemoLaunches, type DemoState } from "@/lib/demo";
-import type { ChainName, Launch } from "@/lib/domain";
+import { launchId, type ChainName, type Launch } from "@/lib/domain";
+import type { HostSettings } from "@/lib/host";
 
 export async function api<T>(path: string, input?: unknown): Promise<T> {
   const response = await fetch(`/api/${path}`, input === undefined ? { cache: "no-store" } : {
@@ -16,26 +17,32 @@ export async function api<T>(path: string, input?: unknown): Promise<T> {
   return data as T;
 }
 
-export function useData<T>(path: string | null, revision = 0) {
+export function useData<T>(path: string | null, revision = 0, retention?: "refresh" | "refresh-and-error") {
   const [record, setRecord] = useState<{ path: string | null; revision: number; data: T | null; error: string } | null>(null);
   useEffect(() => {
     let active = true;
     if (path) api<T>(path).then((data) => {
       if (active) setRecord({ path, revision, data, error: "" });
     }, (error: Error) => {
-      if (active) setRecord({ path, revision, data: null, error: error.message });
+      if (active) setRecord((previous) => ({
+        path, revision, error: error.message,
+        data: retention === "refresh-and-error" && path === previous?.path ? previous.data : null,
+      }));
     });
     return () => { active = false; };
-  }, [path, revision]);
+  }, [path, revision, retention]);
   const current = record?.path === path && record.revision === revision ? record : null;
-  return { data: current?.data ?? null, error: current?.error ?? "", loading: Boolean(path && !current) };
+  const previous = retention && record?.path === path ? record.data : null;
+  return { data: current ? current.data : previous, error: current?.error ?? "", loading: Boolean(path && !current) };
 }
 
-interface Health { network: ChainName; providerConfigured: boolean }
+interface Health { network: ChainName; providerConfigured: boolean; nufiEnabled?: boolean }
 interface LaunchCatalog { launches: Launch[]; availability: string; network: ChainName }
 
 interface AppState {
+  host: HostSettings;
   health: Health | null;
+  healthError: string;
   network: ChainName;
   demo: DemoState | null;
   setDemo: (demo: DemoState | null) => void;
@@ -45,7 +52,8 @@ interface AppState {
   loading: boolean;
   catalogError: string;
   wallet: WalletSession | null;
-  connect: (id: string) => Promise<void>;
+  walletNotice: string;
+  connect: (id: string, signal?: AbortSignal) => Promise<void>;
   disconnect: () => Promise<void>;
   refresh: () => void;
   revision: number;
@@ -53,24 +61,27 @@ interface AppState {
 
 const Context = createContext<AppState | null>(null);
 const DEMO_KEY = "nexum.demo.v1";
+const LIVE_TAB_KEY = "nexum.live-tab.v1";
 
-function encodeChangeAddress(hex: string) {
-  if (!/^(?:[0-9a-f]{2}){29,57}$/i.test(hex)) throw new Error("The wallet returned an unsupported address");
-  const bytes = Uint8Array.from(hex.match(/.{2}/g)!, (byte) => Number.parseInt(byte, 16));
-  const type = bytes[0] >> 4;
-  if ((bytes[0] & 15) !== 0 || ![0, 2, 6].includes(type)) throw new Error("Use a testnet payment address from your wallet");
-  return bech32.encode("addr_test", bech32.toWords(bytes), 130);
-}
-
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({ children, host, demoStart }: { children: ReactNode; host: HostSettings; demoStart: number }) {
   const [revision, setRevision] = useState(0);
-  const [demo, setDemoState] = useState<DemoState | null>(null);
+  const [storedDemo, setDemoState] = useState<DemoState | null>(() => host.mode === "demo" ? newDemo(demoStart) : null);
+  const [liveTab, setLiveTab] = useState(false);
   const [wallet, setWallet] = useState<WalletSession | null>(null);
-  const { data: health } = useData<Health>("health", revision);
-  const catalog = useData<LaunchCatalog>(demo ? null : "launches", revision);
+  const [walletNotice, setWalletNotice] = useState("");
+  const activeWallet = useRef<WalletSession | null>(null);
+  const generation = useRef(0);
+  const pathname = usePathname();
+  const isolatedEmbed = pathname.startsWith("/embed/");
+  const [, view, id] = pathname.split("/");
+  const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
+  const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
+  const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : "health");
+  const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
+    if (host.mode === "live") return;
     try {
       const raw = localStorage.getItem(DEMO_KEY);
       if (raw) {
@@ -78,35 +89,132 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (typeof parsed.startedAt === "number" && /^\d+$/.test(parsed.balance) && Array.isArray(parsed.positions) && parsed.extra && parsed.tokens) setDemoState(parsed);
       }
     } catch { localStorage.removeItem(DEMO_KEY); }
-  }, []);
+  }, [host.mode]);
+
+  useEffect(() => {
+    if (isolatedEmbed || host.mode !== "both") return;
+    if (liveLaunch) sessionStorage.setItem(LIVE_TAB_KEY, "1");
+    setLiveTab(sessionStorage.getItem(LIVE_TAB_KEY) === "1");
+  }, [liveLaunch, isolatedEmbed, host.mode]);
 
   const setDemo = useCallback((value: DemoState | null) => {
+    if (host.mode === "live" || (host.mode === "demo" && !value)) return;
     setDemoState(value);
-    if (value) localStorage.setItem(DEMO_KEY, JSON.stringify(value));
+    if (value) {
+      sessionStorage.removeItem(LIVE_TAB_KEY);
+      setLiveTab(false);
+      localStorage.setItem(DEMO_KEY, JSON.stringify(value));
+    }
     else localStorage.removeItem(DEMO_KEY);
-  }, []);
-
-  const connect = useCallback(async (id: string) => {
-    const entry = installedWallets()[id];
-    if (!entry || typeof entry.enable !== "function") throw new Error("The wallet extension is unavailable");
-    const api: BrowserWallet = await entry.enable();
-    await holdBrowserNetwork(api);
-    const addressHex = await api.getChangeAddress();
-    setWallet({ addressHex, address: encodeChangeAddress(addressHex), label: entry.name || id, api });
-  }, []);
+  }, [host.mode]);
 
   const disconnect = useCallback(async () => {
+    generation.current++;
+    const previous = activeWallet.current;
+    activeWallet.current = null;
     setWallet(null);
-    try { await api("auth/disconnect", {}); } catch { /* Local wallet access is released either way. */ }
+    localStorage.removeItem(WALLET_KEY);
+    if (!host.readOnly) {
+      try { await api("auth/disconnect", {}); } catch { /* Local wallet access is released either way. */ }
+    }
+    if (previous?.id === SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     refresh();
-  }, [refresh]);
+  }, [refresh, host.readOnly]);
+
+  const network = health?.network ?? catalog.data?.network ?? "preprod";
+  const ready = Boolean(health);
+  const nufiEnabled = Boolean(health?.nufiEnabled);
+  const bindWallet = useCallback(async (id: string, restore: boolean, signal?: AbortSignal) => {
+    const ticket = ++generation.current;
+    const entry = id === SOCIAL_WALLET ? undefined : await walletEntry(id, network, nufiEnabled, restore, signal);
+    const next = id === SOCIAL_WALLET ? await connectSocialWallet(network, nufiEnabled, signal) : entry && await connectWallet(id, network, entry);
+    if (!next) return;
+    signal?.throwIfAborted();
+    if (ticket !== generation.current) return;
+    const previous = activeWallet.current;
+    if (previous && (previous.address !== next.address || previous.id !== next.id || previous.network !== network)) {
+      if (!host.readOnly) await api("auth/disconnect", {});
+      if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
+    }
+    signal?.throwIfAborted();
+    if (ticket !== generation.current) return;
+    async function withActive<T>(action: () => Promise<T>) {
+      if (activeWallet.current !== bound) throw new Error("The active wallet changed. Start a new review.");
+      try {
+        const result = await action();
+        if (activeWallet.current !== bound) throw new Error("The active wallet changed. Start a new review.");
+        return result;
+      } catch (error) {
+        if (error instanceof WalletIdentityError && activeWallet.current === bound) {
+          await disconnect();
+          setWalletNotice(error.message);
+        }
+        throw error;
+      }
+    }
+    const bound: WalletSession = { ...next,
+      validate: () => withActive(next.validate),
+      getUtxos: () => withActive(next.getUtxos),
+      signData: (message) => withActive(() => next.signData(message)),
+      signTx: (cbor) => withActive(() => next.signTx(cbor)),
+    };
+    activeWallet.current = bound;
+    setWallet(bound);
+    setWalletNotice("");
+    localStorage.setItem(WALLET_KEY, id);
+    refresh();
+  }, [network, nufiEnabled, refresh, disconnect, host.readOnly]);
+
+  const connect = useCallback(async (id: string, signal?: AbortSignal) => {
+    if (host.mode === "demo" || demo) throw new Error("Switch to the Live site to connect a wallet.");
+    if (!ready) throw new Error("Wait for NEXUM to identify its network, then reconnect.");
+    await bindWallet(id, false, signal);
+  }, [bindWallet, ready, host.mode, demo]);
+
+  useEffect(() => {
+    if (!ready || demo || isolatedEmbed || host.mode === "demo" || activeWallet.current) return;
+    const id = localStorage.getItem(WALLET_KEY);
+    if (id === SOCIAL_WALLET) setWalletNotice("Reconnect your NuFi Google wallet to continue in this tab.");
+    else if (id) void bindWallet(id, true).then(() => {
+      if (!activeWallet.current) setWalletNotice("Reconnect your wallet to continue in this tab.");
+    }).catch(() => setWalletNotice("Reconnect your wallet to continue in this tab."));
+  }, [bindWallet, ready, isolatedEmbed, demo, host.mode]);
+
+  useEffect(() => {
+    if (!wallet || isolatedEmbed || demo) return;
+    let checking = false;
+    let active = true;
+    async function check() {
+      if (checking || !wallet || activeWallet.current !== wallet || document.visibilityState !== "visible") return;
+      checking = true;
+      try {
+        if (wallet.network !== network) throw new Error("Network changed");
+        await wallet.validate();
+      } catch {
+        if (active && activeWallet.current === wallet) {
+          await disconnect();
+          if (active) setWalletNotice("The wallet locked, disconnected, or changed account. Reconnect to continue.");
+        }
+      } finally { checking = false; }
+    }
+    const timer = window.setInterval(check, 6000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [wallet, disconnect, network, isolatedEmbed, demo]);
 
   const value = useMemo<AppState>(() => ({
-    wallet, connect, disconnect, demo, setDemo, enterDemo: () => setDemo(newDemo(Date.now())),
-    health, network: health?.network ?? catalog.data?.network ?? "preprod", refresh, revision,
+    host,
+    wallet: demo || isolatedEmbed || wallet?.network !== network ? null : wallet, walletNotice, connect, disconnect, demo, setDemo, enterDemo: () => setDemo(newDemo(Date.now())),
+    health, healthError, network, refresh, revision,
     launches: demo ? readDemoLaunches(demo) : catalog.data?.launches ?? [], availability: catalog.data?.availability ?? "unknown",
     loading: catalog.loading, catalogError: catalog.error,
-  }), [wallet, connect, disconnect, demo, setDemo, health, catalog.data, catalog.loading, catalog.error, refresh, revision]);
+  }), [host, wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

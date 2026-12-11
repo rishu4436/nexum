@@ -5,21 +5,22 @@ import { ArrowRight, Check, CircleHelp, LockKeyhole, ShieldCheck, Timer, Wallet 
 import { useEffect, useState } from "react";
 
 import { demoContribute } from "@/lib/demo";
-import { formatAda, formatUnits, quoteLaunch, shortId, type Launch, type PreparedTransaction, type Quote } from "@/lib/domain";
-import { holdBrowserNetwork, walletMessage } from "@/lib/wallet";
+import { formatAda, formatUnits, quoteLaunch, shortId, type Launch, type PreparedTransaction, type Quote, type TransactionObservation } from "@/lib/domain";
+import { SOCIAL_WALLET, walletMessage, type WalletSession } from "@/lib/wallet";
 import { api, useApp } from "./state";
 import { ErrorNotice, Explorer, Modal, Status } from "./ui";
 
 type Action = "initialize" | "contribute" | "settle" | "refund" | "finalize" | "recover-inventory" | "vesting-lock" | "vesting-claim" | "vesting-recover";
-type Request = { action: Action; saleId?: string; projectId?: string; lots?: string; stateTx?: string; receipt?: string; campaign?: string };
+type Request = { action: Action; saleId?: string; projectId?: string; lots?: string; stateTx?: string; receipt?: string; campaign?: string; vestingRef?: string };
 
-export function TransactionAction({ label, request, onConnect, onConfirmed, variant = "primary" }: {
-  label: string; request: Request; onConnect: () => void; onConfirmed?: () => void; variant?: "primary" | "secondary";
+export function TransactionAction({ label, request, onConnect, variant = "primary" }: {
+  label: string; request: Request; onConnect: () => void; variant?: "primary" | "secondary";
 }) {
   const app = useApp();
   const [review, setReview] = useState<PreparedTransaction | null>(null);
-  const [step, setStep] = useState<"idle" | "building" | "signing" | "submitted" | "confirmed" | "failed">("idle");
-  const [status, setStatus] = useState("");
+  const [reviewWallet, setReviewWallet] = useState<WalletSession | null>(null);
+  const [step, setStep] = useState<"idle" | "building" | "signing" | "broadcasting" | "submitted" | "confirmed" | "failed">("idle");
+  const [status, setStatus] = useState<TransactionObservation | null>(null);
   const [error, setError] = useState("");
 
   async function requestReview() {
@@ -27,12 +28,13 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
     setError("");
     setStep("building");
     try {
-      await holdBrowserNetwork(app.wallet.api);
-      if (await app.wallet.api.getChangeAddress() !== app.wallet.addressHex) throw new Error("Wallet account changed. Reconnect before reviewing.");
+      const active = app.wallet;
       const result = await api<PreparedTransaction>("transactions/review", {
         ...request,
-        wallet: { address: app.wallet.address, network: app.network, utxos: (await app.wallet.api.getUtxos() ?? []).slice(0, 40) },
+        wallet: { address: active.address, network: active.network, utxos: await active.getUtxos() },
       });
+      await active.validate();
+      setReviewWallet(active);
       setReview(result);
     } catch (cause) { setError(walletMessage(cause)); }
     finally { setStep("idle"); }
@@ -43,39 +45,49 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
     setError("");
     setStep("signing");
     try {
-      await holdBrowserNetwork(app.wallet.api);
-      if (await app.wallet.api.getChangeAddress() !== app.wallet.addressHex) throw new Error("Reconnect the wallet for this account");
+      if (app.wallet !== reviewWallet || app.demo) throw new Error("The active account or mode changed. Close the review and request a new one.");
       if (Date.now() >= review.expiresAt) throw new Error("The review expired. Close it and refresh the quote.");
-      const witnesses = await app.wallet.api.signTx(review.cbor, true);
-      const result = await api<{ hash: string; status: string }>("transactions/submit", { id: review.id, witnesses });
-      setStatus(result.status);
-      setStep("submitted");
+      const witnesses = await app.wallet.signTx(review.cbor);
+      setStatus({ hash: review.hash, status: "uncertain" });
+      window.localStorage.setItem("nexum.lastTx", review.hash);
+      setStep("broadcasting");
+      let next: "idle" | "submitted" = "submitted";
+      try { setStatus(await api<TransactionObservation>("transactions/submit", { id: review.id, witnesses })); }
+      catch (cause) {
+        setError(walletMessage(cause));
+        try {
+          const observed = await api<TransactionObservation>("transactions/" + review.hash);
+          setStatus(observed);
+          if (observed.status === "prepared") next = "idle";
+        } catch { /* Keep the hash and unknown delivery for recovery. */ }
+      }
+      setStep(next);
     } catch (cause) { setError(walletMessage(cause)); setStep("idle"); }
   }
 
-  const refresh = app.refresh;
   useEffect(() => {
     if (step !== "submitted" || !review) return;
     let active = true;
     const look = async () => {
       try {
-        const result = await api<{ status: string }>(`transactions/${review.hash}`);
+        const result = await api<TransactionObservation>(`transactions/${review.hash}`);
         if (!active) return;
-        setStatus(result.status);
-        if (result.status === "confirmed") { setStep("confirmed"); refresh(); onConfirmed?.(); }
-        if (result.status === "failed") { setStep("failed"); setError("Indexed outputs differ from the reviewed transaction."); }
+        setStatus(result);
+        if (result.status === "confirmed") setStep("confirmed");
+        if (["rejected", "expired"].includes(result.status)) setStep("failed");
+        if (result.status === "prepared") setStep("idle");
       } catch { /* The hash remains available while the indexer catches up. */ }
     };
     const timer = window.setInterval(look, 4000);
     void look();
     return () => { active = false; window.clearInterval(timer); };
-  }, [step, review, refresh, onConfirmed]);
+  }, [step, review]);
 
   function close() {
-    if (step === "signing") return;
-    if (step === "submitted") {
+    if (step === "signing" || step === "broadcasting") return;
+    if (step === "submitted" || step === "confirmed" || step === "failed") {
       if (review) window.localStorage.setItem("nexum.lastTx", review.hash);
-      refresh();
+      app.refresh();
     }
     if (step === "idle" && review) void api("transactions/cancel", { id: review.id }).catch(() => {});
     setReview(null);
@@ -84,12 +96,14 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
   }
 
   return <>
-    <button className={`button ${variant}`} disabled={step === "building" || Boolean(app.demo)} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
+    <button className={`button ${variant}`} disabled={step === "building" || Boolean(app.demo) || app.host.readOnly} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
     {!review && <ErrorNotice message={error} />}
-    {review && <Modal title={review.title} onClose={close}>
+    {review && <Modal title={review.title} onClose={close} suspended={step === "signing" && reviewWallet?.id === SOCIAL_WALLET}>
       <ErrorNotice message={error} />
-      {step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
-        <Status value={status} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : "NEXUM checks the chain before treating this transaction as confirmed."}</p>
+      {step === "broadcasting" || step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
+        {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={status?.status ?? "uncertain"} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Track this hash as the provider indexes the signed transaction."}</p></>}
+        {status?.observation && <p className="small muted">Provider observation {status.observation}{status.observedAt ? " · " + new Date(status.observedAt).toLocaleTimeString() : ""}</p>}
+        {status?.canRetry && <button className="button secondary" onClick={async () => { try { setStatus(await api<TransactionObservation>("transactions/retry", { hash: review.hash })); } catch (cause) { setError(walletMessage(cause)); } }}>Retry original signed transaction</button>}
         <Explorer tx={review.hash} network={app.network} /><Link className="button secondary" href={`/transactions/${review.hash}`}>Track transaction <ArrowRight size={16} /></Link>
       </div> : <div className="stack">
         <div className="row between"><span>Network fee</span><strong>{formatAda(review.fee)}</strong></div>
@@ -98,7 +112,9 @@ export function TransactionAction({ label, request, onConnect, onConfirmed, vari
         {app.wallet && <div className="row between"><span>Signing account</span><code title={app.wallet.address}>{shortId(app.wallet.address, 8)}</code></div>}
         <details open><summary>Exact transaction outputs</summary><div className="outputs">{review.outputs.map((output, index) => <div key={index}><code title={output.address}>{shortId(output.address, 11)}</code>{output.value.map((value) => <span key={value.unit}>{value.unit === "lovelace" ? formatAda(value.quantity) : `${formatUnits(value.quantity)} · ${shortId(value.unit, 6)}`}</span>)}</div>)}</div></details>
         <p className="muted"><Timer size={14} /> Review expires at {new Date(review.expiresAt).toLocaleTimeString()}.</p>
-        <button className="button primary full" disabled={step === "signing"} onClick={sign}><Wallet size={16} /> {step === "signing" ? "Waiting for wallet…" : "Open wallet to sign"}</button>
+        {review.ledgerExpiresAt && <p className="small muted">Ledger validity ends at {new Date(review.ledgerExpiresAt).toLocaleTimeString()}.</p>}
+        {!error && app.wallet !== reviewWallet && <ErrorNotice message="The active wallet changed. Close this review and start a new one." />}
+        <button className="button primary full" disabled={step === "signing" || app.wallet !== reviewWallet || Boolean(app.demo)} onClick={sign}><Wallet size={16} /> {step === "signing" ? "Waiting for wallet…" : "Open wallet to sign"}</button>
       </div>}
     </Modal>}
   </>;

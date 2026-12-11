@@ -4,7 +4,7 @@ use aiken/collection/list
 use aiken/crypto.{VerificationKeyHash, blake2b_256}
 use aiken/interval.{Finite, Interval}
 use aiken/primitive/bytearray
-use cardano/address.{Address, Script, VerificationKey, from_script}
+use cardano/address.{Address, Inline, Pointer, Script, VerificationKey, from_script}
 use cardano/assets.{AssetName, Assets, PolicyId}
 use cardano/transaction.{
   InlineDatum, Input, Output, OutputReference, Spend, Transaction, placeholder,
@@ -217,10 +217,27 @@ fn pay_tokens(
   lovelace >= min_lovelace && value == expected
 }
 
+fn valid_payout(address: Address) -> Bool {
+  let payment_valid =
+    when address.payment_credential is {
+      VerificationKey(key) -> bytearray.length(key) == 28
+      Script(_) -> False
+    }
+  let staking_valid =
+    when address.stake_credential is {
+      None -> True
+      Some(Inline(VerificationKey(key))) -> bytearray.length(key) == 28
+      Some(Inline(Script(script))) -> bytearray.length(script) == 28
+      Some(Pointer { .. }) -> False
+    }
+  payment_valid && staking_valid
+}
+
 fn valid_terms(terms: Terms) -> Bool {
   let name_length = bytearray.length(terms.token_name)
-  expect VerificationKey(_) = terms.treasury.payment_credential
   and {
+    bytearray.length(terms.founder) == 28,
+    valid_payout(terms.treasury),
     name_length > 0,
     name_length < 32,
     terms.token_name != state_marker,
@@ -311,6 +328,7 @@ fn contribute(
   lots: Int,
 ) -> Bool {
   expect VerificationKey(buyer_key) = buyer.payment_credential
+  expect valid_payout(buyer)
   let receipt = receipt_for(own_ref)
   let position = Position { buyer, lots, receipt }
   let raised = state.raised + lots
@@ -484,6 +502,33 @@ fn sample_state(outcome: Outcome, raised: Int) -> State {
       0
     },
     inventory: 10,
+  }
+}
+
+test rejects_short_treasury_credential_at_creation() {
+  let terms = sample_state(Open, 0).terms
+  !valid_terms(
+    Terms { ..terms, treasury: address.from_verification_key(#"ab") },
+  )
+}
+
+test validates_base_payout_credentials() {
+  let enterprise = address.from_verification_key(founder_key)
+  and {
+    valid_payout(enterprise),
+    valid_payout(address.with_delegation_key(enterprise, buyer_key)),
+    valid_payout(address.with_delegation_script(enterprise, test_policy_id)),
+    !valid_payout(address.with_delegation_key(enterprise, #"ab")),
+    !valid_payout(
+      Address {
+        ..enterprise,
+        stake_credential: Some(Pointer {
+          slot_number: 1,
+          transaction_index: 0,
+          certificate_index: 0,
+        }),
+      },
+    ),
   }
 }
 

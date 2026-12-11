@@ -55,7 +55,7 @@ just clean    # Remove build artifacts
 
 `build`, `test`, and `clean` run from the top level. Some components also expose a long-running `dev` — a watch mode, a local devnet, or a REPL. Not every component has one (it's optional), so check with `just -f <dir>/Justfile --list` and run it directly, e.g. `just -f <dir>/Justfile dev`.
 
-When a component provisions a local devnet, its `dev` writes the connection details into `.env` and the off-chain component connects to it automatically; with no local devnet it falls back to Demeter's Blockfrost-compatible API (needs `DEMETER_API_KEY`). You never wire this by hand — it follows the presence of `INDEXER_URL` in `.env`.
+When a component provisions a local devnet, its `dev` writes the connection details into the root `.env`. The off-chain CLI follows `INDEXER_URL` from that file and falls back to Demeter's Blockfrost-compatible API with `DEMETER_API_KEY` when the local indexer is absent. Store the key in the CLI's ignored `off-chain/.env.local`. For the browser app, configure the separate ignored `frontend/.env.local` with `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=demeter`, and the key from a Cardano Preprod port as `DEMETER_API_KEY`. See [Preprod setup and verification](docs/PREPROD.md).
 
 ## On-chain: Aiken
 
@@ -106,4 +106,4 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 ```bash
 CARDANO_NETWORK=preview
 ```
-To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. For a public network, create a matching [Demeter port](https://console.demeter.run) and set its `DEMETER_API_KEY` in `off-chain/.env.local`.

@@ -2,11 +2,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
 import {
-  BlockfrostProvider,
   MeshWallet,
   type NetworkInput,
   YaciProvider,
 } from "@meshsdk/core";
+import { DemeterProvider, validDemeterKey } from "./demeter.js";
 import { resolveYaciNetwork } from "./network.js";
 
 import { GiftCardContract } from "./contract.js";
@@ -15,30 +15,26 @@ import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings
 // Node-only helpers: reading configuration from the environment, persisting the
 // Settings deployment, and wiring up a provider + wallet. Importing this in a
 // browser bundle would pull in `node:fs` (via dotenv); frontends import the
-// package root ("." → ./contract + ./settings), which already carries the
+// package root ("." â†’ ./contract + ./settings), which already carries the
 // bundled blueprint, and build their own BrowserWallet.
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
 export type Network = keyof typeof NETWORK_IDS;
 
-// Demeter's Blockfrost-compatible API, authenticated by the key in the hostname.
-const demeterUrl = (network: Network, apiKey: string) =>
-  `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
-
 // How this project reaches the chain. The choice is driven entirely by the
 // shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
+// seam â€” this code never names the tool that wrote it:
 //
-//   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
+//   â€¢ INDEXER_URL set â†’ a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
+//   â€¢ INDEXER_URL absent â†’ Demeter's Blockfrost-compatible API, which needs
 //     DEMETER_API_KEY.
-export type ChainProvider = BlockfrostProvider | YaciProvider;
+export type ChainProvider = DemeterProvider | YaciProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "demeter"; network: Network; apiKey: string };
 
 export type GiftCardEnv = {
   network: Network;
@@ -84,10 +80,9 @@ export function loadEnv(
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
     const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
+    if (!validDemeterKey(apiKey)) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
     provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
+      kind: "demeter", network, apiKey,
     };
   }
 
@@ -114,8 +109,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
       ? new YaciProvider(config.url, config.adminUrl)
       : new YaciProvider(config.url);
   }
-  // A URL (not a project id) selects Mesh's custom-endpoint mode.
-  return new BlockfrostProvider(config.url);
+  return new DemeterProvider(config.network, config.apiKey);
 }
 
 /**
@@ -129,7 +123,11 @@ export async function resolveNetwork(
   env: GiftCardEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
-  return env.provider.kind === "yaci" ? resolveYaciNetwork(provider) : env.network;
+  if (env.provider.kind === "yaci") return resolveYaciNetwork(provider);
+  const expected = { preprod: 1, preview: 2, mainnet: 764824073 }[env.network];
+  const genesis = await provider.get("genesis");
+  if (Number(genesis?.network_magic) !== expected) throw new Error("The Demeter port is on a different Cardano network");
+  return env.network;
 }
 
 /**

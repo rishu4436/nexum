@@ -1,7 +1,7 @@
 {
   "name": "nexum-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for nexum — importable as a library",
+  "description": "Off-chain GiftCard + contracts-library Settings bindings for nexum â€” importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -14,6 +14,10 @@
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
+    },
+    "./demeter": {
+      "types": "./dist/demeter.d.ts",
+      "import": "./dist/demeter.js"
     }
   },
   "files": [
@@ -42,7 +46,8 @@
     "@types/node": "^22.0.0",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
-    "vitest": "^2.0.0"
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
   },
   "overrides": {
     "@connectrpc/connect-node": {
