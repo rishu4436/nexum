@@ -19,6 +19,7 @@ Preprod wallet verification and release evidence are pending.
 
 - The live application fixture submitted and confirmed mint, vesting lock, beneficiary claim, locker recovery, protected sale settlement, and buyer refund on local Yaci. See the [transaction evidence](docs/STATUS.md#alpha2-yaci-evidence).
 - The Next.js production build, six frontend unit tests, three browser scenarios, and a separate-origin widget read of a live Yaci launch passed.
+- Built the alpha from a clean Ubuntu checkout and passed 28 Aiken checks and 11 MeshJS tests, including both live Yaci integration suites.
 - Updated the transitive Undici dependency selected by ConnectRPC. The frontend and off-chain production dependency audits reported zero vulnerabilities with the updated lockfiles.
 
 ## 0.1.0-alpha.1 (2026-12-11)
