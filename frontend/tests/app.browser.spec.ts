@@ -102,3 +102,13 @@ test("demo creator can preview a supply split and a widget without authenticatio
   await expect(page.frameLocator('iframe[title="Demo widget"]').getByLabel("Whole lots")).toBeVisible();
   await expect(page.getByRole("button",{name:"Connect wallet"})).toHaveCount(0);
 });
+
+test("the mobile quote action never covers the lot selector",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/launches/demo-arc?demo=1");
+  const input=page.getByLabel("Whole lots");
+  await input.fill("2");
+  const field=await input.boundingBox();
+  const action=await page.getByRole("button",{name:"Get contribution quote"}).boundingBox();
+  expect(action!.y).toBeGreaterThan(field!.y+field!.height);
+});

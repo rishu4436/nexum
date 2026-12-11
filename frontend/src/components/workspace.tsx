@@ -123,7 +123,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
       </>}
     </div>
   </Modal>{busy === SOCIAL_WALLET && <div className="wallet-startup notice">
-    <span role="status">Opening NuFi. Select <strong>Allow</strong> in NuFi, then choose your Google account.</span>
+    <span role="status">Opening NuFi. This can take up to a minute. When the prompt appears, select <strong>Allow</strong> and choose your Google account.</span>
     <button className="button secondary" onClick={() => active.current?.abort(new Error("Wallet connection cancelled."))}>Cancel wallet connection</button>
   </div>}</>;
 }
