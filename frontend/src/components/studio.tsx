@@ -1,5 +1,8 @@
 "use client";
 
+import { LogoInput, uploadLogo } from "./logo-input";
+import { TokenLogo } from "./token-logo";
+import { cleanDescription, uploadedLogo, withLogo } from "@/lib/logos";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowRight, BarChart3, BookOpen, CalendarClock, Check, CodeXml, Copy, FolderOpen, Gauge,
@@ -69,7 +72,7 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
     <Heading title={section === "projects" ? "Projects" : section === "launches" ? "Launch execution" : "Studio overview"} subtitle="Manage your drafts and track confirmed sale activity."><Link className="button primary" href="/studio/new"><Plus size={17} /> New project</Link></Heading>
     <ErrorNotice message={studio.error} />
     {!section && <div className="three-grid"><Metric label="Projects" value={String(projects.length)} /><Metric label="Published launches" value={String(projects.filter((item) => item.published).length)} /><Metric label="Vesting locks" value={String(projects.filter((item) => item.vestingTx).length)} /></div>}
-    <section className="section panel stack"><h2>{section === "launches" ? "Launch plans" : "Your projects"}</h2>{projects.length ? projects.map((item) => <Link href={`/studio/projects/${item.id}`} key={item.id} className="search-result"><span><strong>{item.metadata.name}</strong> <small>{item.metadata.symbol}</small></span><span className="row"><Status value={item.published ? "published" : item.mintTx ? "initialized" : "draft"} /><ArrowRight size={16} /></span></Link>) : <p>{studio.loading ? "Loading projects…" : "No drafts yet. Create a project to define its fixed supply, target, and escrow terms."}</p>}</section>
+    <section className="section panel stack"><h2>{section === "launches" ? "Launch plans" : "Your projects"}</h2>{projects.length ? projects.map((item) => <Link href={`/studio/projects/${item.id}`} key={item.id} className="search-result"><span className="row"><TokenLogo asset="" description={item.metadata.description} size={32}/><strong>{item.metadata.name}</strong> <small>{item.metadata.symbol}</small></span><span className="row"><Status value={item.published ? "published" : item.mintTx ? "initialized" : "draft"} /><ArrowRight size={16} /></span></Link>) : <p>{studio.loading ? "Loading projects…" : "No drafts yet. Create a project to define its fixed supply, target, and escrow terms."}</p>}</section>
   </>;
 
   return <div className="creator-layout"><aside className="creator-menu" aria-label="Studio navigation"><div className="creator-menu-title"><span className="signal-icon violet"><Gauge size={17} /></span><div><strong>Creator Studio</strong><small>Founder workspace</small></div></div>
@@ -110,7 +113,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return <section className="panel metric-card"><small>{label}</small><strong>{value}</strong></section>;
 }
 
-type Fields = { website: string; x: string; name: string; symbol: string; description: string; token: string; supply: string; lotTokens: string; price: string; minimum: string; cap: string; opens: string; closes: string; treasury: string; beneficiary: string; vestUnits: string; vestStart: string; vestEnd: string; recovery: string };
+type Fields = { logo:string; website: string; x: string; name: string; symbol: string; description: string; token: string; supply: string; lotTokens: string; price: string; minimum: string; cap: string; opens: string; closes: string; treasury: string; beneficiary: string; vestUnits: string; vestStart: string; vestEnd: string; recovery: string };
 
 function isoInput(time: number) {
   const date = new Date(time);
@@ -126,7 +129,7 @@ function DraftForm({ address }: { address: string }) {
   const [vesting, setVesting] = useState(false);
   const [fields, setFields] = useState<Fields>(() => {
     const now = app.demo?.startedAt ?? Date.now();
-    return { website: "", x: "", name: "", symbol: "", description: "", token: "", supply: "100000", lotTokens: "100", price: "2", minimum: "10", cap: "100", opens: isoInput(now), closes: isoInput(now + 24 * 3_600_000), treasury: address, beneficiary: "", vestUnits: "1000", vestStart: isoInput(now + 24 * 3_600_000), vestEnd: isoInput(now + 8 * 24 * 3_600_000), recovery: isoInput(now + 30 * 24 * 3_600_000) };
+    return { logo:"", website: "", x: "", name: "", symbol: "", description: "", token: "", supply: "100000", lotTokens: "100", price: "2", minimum: "10", cap: "100", opens: isoInput(now), closes: isoInput(now + 24 * 3_600_000), treasury: address, beneficiary: "", vestUnits: "1000", vestStart: isoInput(now + 24 * 3_600_000), vestEnd: isoInput(now + 8 * 24 * 3_600_000), recovery: isoInput(now + 30 * 24 * 3_600_000) };
   });
   const cacheKey="nexum.draft."+(app.demo?"demo":app.network)+"."+address;
   const [restored,setRestored]=useState(false);
@@ -134,7 +137,7 @@ function DraftForm({ address }: { address: string }) {
   useEffect(()=>{
     try {
       const raw=sessionStorage.getItem(cacheKey);
-      if(raw){ const draft=JSON.parse(raw); setFields({website:"", x:"", ...draft.fields}); setVesting(draft.vesting); }
+      if(raw){ const draft=JSON.parse(raw); setFields({logo:"",website:"", x:"", ...draft.fields}); setVesting(draft.vesting); }
     } catch { /* Storage may be disabled. */ }
     setRestored(true);
   },[cacheKey]);
@@ -157,9 +160,10 @@ function DraftForm({ address }: { address: string }) {
       ...(vesting && { vesting: vestingTerms.parse({ beneficiary: fields.beneficiary, units: fields.vestUnits, startsAt: new Date(fields.vestStart).getTime(), endsAt: new Date(fields.vestEnd).getTime(), recoveryAt: new Date(fields.recovery).getTime() }) }),
     };
   }
+  const [readingLogo,readLogo]=useState(false);
   const [previewSaved,setPreviewSaved]=useState(false);
   async function next(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError("");
+    event.preventDefault(); if(readingLogo || busy)return; setError("");
     try {
       if (step === 0) description.parse({ name: fields.name, symbol: fields.symbol, description: fields.description, website: fields.website.trim() || undefined, x: fields.x.trim().replace(/^@/, "") || undefined });
       if(step===1 && (!/^[a-zA-Z0-9_-]{1,31}$/.test(fields.token)||fields.token==="NEXUM_STATE"||!integer(fields.supply)||!integer(fields.lotTokens))) throw new Error("Check asset name, supply and lot units.");
@@ -173,7 +177,10 @@ function DraftForm({ address }: { address: string }) {
       setBusy(true);
       if(app.demo){setPreviewSaved(true);return;}
       const draft = parseDraft();
-      const project = await api<Project>("studio/projects", { ...draft, metadata: publicMetadata(draft.metadata) });
+      const meta=publicMetadata(draft.metadata);
+      if(fields.logo)withLogo(meta.description,"a".repeat(43));
+      const id=await uploadLogo(fields.logo);
+      const project = await api<Project>("studio/projects", { ...draft, metadata:{...meta,description:withLogo(meta.description,id)} });
       try {sessionStorage.removeItem(cacheKey);} catch {}
       app.refresh(); router.push(`/studio/projects/${project.id}`);
     } catch (cause) { setError(message(cause)); }
@@ -181,15 +188,15 @@ function DraftForm({ address }: { address: string }) {
   }
   return <><Heading title="New project" subtitle="Define a fixed-supply token and protected sale before signing." /><ol className="wizard-steps">{steps.map((item, index) => <li key={item} className={step === index ? "current" : index < step ? "done" : ""}><span>{index < step ? <Check size={13} /> : index + 1}</span>{item}</li>)}</ol>
     <div className="preview-layout"><form className="panel stack wizard" onSubmit={next}><h2>{steps[step]}</h2><ErrorNotice message={error} />
-      {step === 0 && <>{field("Project name", "name")}{field("Ticker", "symbol")}{field("Project description", "description")}{field("Website · optional HTTPS URL", "website", "url", false)}{field("X handle · optional", "x", "text", false)}</>}
+      {step === 0 && <><LogoInput value={fields.logo} change={logo=>setFields(prev=>({...prev,logo}))} busy={readLogo}/>{field("Project name", "name")}{field("Ticker", "symbol")}{field("Project description", "description")}{field("Website · optional HTTPS URL", "website", "url", false)}{field("X handle · optional", "x", "text", false)}</>}
       {step === 1 && <><div className="two-grid">{field("On-chain token name", "token")}<small>{new TextEncoder().encode(fields.token).length} / 31 bytes · letters, numbers, _ or -</small>{field("Fixed total supply in units", "supply")}</div>{field("Tokens per lot", "lotTokens")}<p>Sale inventory is reserved on chain. Extra minted units go to the declared treasury.</p></>}
       {step === 2 && <><label className="row"><input type="checkbox" checked={vesting} onChange={(event) => setVesting(event.target.checked)} /> Lock a team allocation using ContractsLibrary</label>{vesting && <>{field("Beneficiary payment address", "beneficiary")}{field("Team allocation in units", "vestUnits")}<div className="two-grid">{field("Vesting starts (local time)", "vestStart", "datetime-local")}{field("Fully vested (local time)", "vestEnd", "datetime-local")}</div>{field("Locker recovery opens (local time)", "recovery", "datetime-local")}</>}<p>After the stated recovery date, the locker may recover the remaining allocation.</p></>}
       {step === 3 && <><div className="two-grid">{field("ADA per lot", "price")}{field("Minimum lots", "minimum")}{field("Cap in lots", "cap")}</div><div className="two-grid">{field("Opens (local time)", "opens", "datetime-local")}{field("Closes (local time)", "closes", "datetime-local")}</div>{field("Treasury payment address", "treasury")}</>}
-      {step === 4 && <><div className="soft-panel stack"><h3>{fields.name} · {fields.symbol}</h3><p>{fields.description}</p><div className="row between"><span>Fixed supply</span><strong>{fields.supply} units</strong></div><div className="row between"><span>Funding target / cap</span><strong>{fields.minimum} / {fields.cap} lots</strong></div><div className="row between"><span>Closes</span><strong>{fields.closes && new Date(fields.closes).toLocaleString()} local</strong></div><code className="break">{fields.treasury}</code></div><p>Save this draft to review each on-chain transaction separately.</p></>}
-      <div className="row between"><button type="button" className="button secondary" disabled={step === 0} onClick={() => { setError(""); setPreviewSaved(false); setStep(step - 1); }}><ArrowLeft size={15} /> Back</button><button className="button primary" disabled={busy}>{busy ? "Saving…" : step === steps.length - 1 ? app.demo?"Finish simulation":"Save draft" : "Continue"}<ArrowRight size={16} /></button></div>
+      {step === 4 && <><div className="soft-panel stack"><h3 className="row"><TokenLogo asset="" preview={fields.logo}/>{fields.name} · {fields.symbol}</h3><p>{fields.description}</p><div className="row between"><span>Fixed supply</span><strong>{fields.supply} units</strong></div><div className="row between"><span>Funding target / cap</span><strong>{fields.minimum} / {fields.cap} lots</strong></div><div className="row between"><span>Closes</span><strong>{fields.closes && new Date(fields.closes).toLocaleString()} local</strong></div><code className="break">{fields.treasury}</code></div><p>Save this draft to review each on-chain transaction separately.</p></>}
+      <div className="row between"><button type="button" className="button secondary" disabled={step === 0} onClick={() => { setError(""); setPreviewSaved(false); setStep(step - 1); }}><ArrowLeft size={15} /> Back</button><button className="button primary" disabled={busy||readingLogo}>{busy ? "Saving…" : step === steps.length - 1 ? app.demo?"Finish simulation":"Save draft" : "Continue"}<ArrowRight size={16} /></button></div>
     </form>
     <aside className="panel stack"><small>{saved?"Draft saved in this tab":"Local draft"} · {app.demo?"Simulation":app.network}</small>
-      <h2>{fields.name||"Launch preview"} {fields.symbol}</h2>
+      <h2 className="row"><TokenLogo asset="" preview={fields.logo} size={44}/>{fields.name||"Launch preview"} {fields.symbol}</h2>
       <div className="row between wrap">Fixed supply <strong>{fields.supply}</strong></div>
       <div className="row between wrap">Sale inventory <strong>{formatUnits(inventory)}</strong></div>
       <div className="row between wrap">Treasury at mint <strong>{formatUnits(treasury)}</strong></div>
@@ -214,7 +221,9 @@ function ProjectDetail({ project, transactions, onConnect }: { project: Project;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [metadata, setMetadata] = useState(project.metadata);
+  const [metadata, setMetadata] = useState({...project.metadata,description:cleanDescription(project.metadata.description)});
+  const [logo,setLogo]=useState(uploadedLogo(project.metadata.description)??"");
+  const [readingLogo,readLogo]=useState(false);
   const pending = (action: string) => transactions.find((item) => item.action === action && ["submitted", "submitting"].includes(item.status));
   async function publish() {
     setBusy(true); setError("");
@@ -222,9 +231,19 @@ function ProjectDetail({ project, transactions, onConnect }: { project: Project;
     catch (cause) { setError(message(cause)); }
     finally { setBusy(false); }
   }
-  return <><Link className="back" href="/studio/projects"><ArrowLeft size={16} /> Projects</Link><Heading title={project.metadata.name} subtitle={project.metadata.description}><Status value={project.published ? "published" : "draft"} /></Heading>
+  return <><Link className="back" href="/studio/projects"><ArrowLeft size={16} /> Projects</Link><Heading title={project.metadata.name} subtitle={cleanDescription(project.metadata.description)}><TokenLogo asset="" description={project.metadata.description} size={46}/><Status value={project.published ? "published" : "draft"} /></Heading>
     <section className="panel stack"><div className="row between"><h2>Launch execution</h2><button className="button secondary" onClick={() => setEditing(!editing)}>{editing ? "Close editor" : "Edit profile"}</button></div><ErrorNotice message={error} />
-      {editing && <form className="stack soft-panel" onSubmit={async (event) => { event.preventDefault(); try { await api(`studio/${project.id}/metadata`, metadata); setEditing(false); app.refresh(); } catch (cause) { setError(message(cause)); } }}><label className="field">Name<input value={metadata.name} onChange={(event) => setMetadata({ ...metadata, name: event.target.value })} /></label><label className="field">Ticker<input value={metadata.symbol} onChange={(event) => setMetadata({ ...metadata, symbol: event.target.value.toUpperCase() })} /></label><label className="field">Description<textarea value={metadata.description} onChange={(event) => setMetadata({ ...metadata, description: event.target.value })} /></label><button className="button primary">Save profile</button></form>}
+      {editing && <form className="stack soft-panel" onSubmit={async (event) => { event.preventDefault();
+        if(readingLogo || busy)return;
+        setBusy(true);setError("");
+        try {
+          if(logo)withLogo(metadata.description,"a".repeat(43));
+          const id=await uploadLogo(logo);
+          await api(`studio/${project.id}/metadata`,{...metadata,description:withLogo(metadata.description,id)});
+          setLogo(id);setEditing(false);app.refresh();
+        } catch (cause) { setError(message(cause)); }
+        finally{setBusy(false);}
+      }}><LogoInput value={logo} change={setLogo} busy={readLogo}/><label className="field">Name<input value={metadata.name} onChange={(event) => setMetadata({ ...metadata, name: event.target.value })} /></label><label className="field">Ticker<input value={metadata.symbol} onChange={(event) => setMetadata({ ...metadata, symbol: event.target.value.toUpperCase() })} /></label><label className="field">Description<textarea value={metadata.description} onChange={(event) => setMetadata({ ...metadata, description: event.target.value })} /></label><button disabled={busy||readingLogo} className="button primary">Save profile</button></form>}
       <Step title="Mint and initialize" detail="Issue the fixed supply and reserve sale inventory.">{project.mintTx ? <Explorer tx={project.mintTx} network={project.network} /> : pending("initialize") ? <Link className="button secondary" href={`/transactions/${pending("initialize")!.hash}`}>Track mint</Link> : <TransactionAction label="Review initialization" request={{ action: "initialize", projectId: project.id }} onConnect={onConnect} />}</Step>
       {project.vesting && <Step title="Lock team vesting" detail={`${formatUnits(project.vesting.units)} units. Recovery after ${new Date(project.vesting.recoveryAt).toLocaleString()}.`}>{project.vestingTx ? <Explorer tx={project.vestingTx} network={project.network} /> : pending("vesting-lock") ? <Link className="button secondary" href={`/transactions/${pending("vesting-lock")!.hash}`}>Track vesting</Link> : project.mintTx ? <TransactionAction label="Review lock" request={{ action: "vesting-lock", projectId: project.id }} onConnect={onConnect} /> : <span className="muted">Awaiting mint</span>}</Step>}
       <Step title="Publish launch and Passport" detail="Profile information is declared. Supply, price, and state come from chain data.">{project.published && project.launchId ? <Link className="button secondary" href={`/launches/${project.launchId}`}>Open public launch <ArrowRight size={15} /></Link> : <button className="button primary" disabled={!project.mintTx || Boolean(project.vesting && !project.vestingTx) || busy} onClick={publish}>{busy ? "Verifying evidence…" : "Publish launch"}</button>}</Step>

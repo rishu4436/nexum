@@ -4,6 +4,14 @@ NEXUM is a Cardano app for protected token launches. Buyers can verify launch te
 
 See the [current version](VERSION), [changelog](CHANGELOG.md), and [milestone status](docs/STATUS.md) for project progress and release evidence.
 
+## Token artwork
+
+Live looks up the complete Preprod asset ID in the [Cardano token registry](https://preprod.tokens.cardano.org/) and then checks Cardano metadata through Demeter. The app normalizes supported images to WebP. A generic symbol means no usable image was retrieved. A logo alone never proves asset identity. Check the policy ID and asset name before signing.
+
+Studio accepts PNG, JPEG or WebP up to 2 MB. Saving a Live draft requires a verified founder wallet. The app stores a content reference in the project description and serves the logo publicly. This does not register artwork on chain or in external registries. Local images live under `.nexum/logos` or the configured data directory. Live uses a private Vercel Blob store with server-only `BLOB_READ_WRITE_TOKEN`. Demo keeps image drafts in the current tab.
+
+Bundled marks come from [Cardano via Cryptocurrency Icons](https://github.com/spothq/cryptocurrency-icons/blob/master/128/color/ada.png) and [Minswap](https://minswap.org/icons/apple-touch-icon.png). The MIN mark applies only to the configured Preprod asset ID.
+
 ## Run NEXUM
 
 From Linux or Ubuntu under WSL, copy `frontend/.env.example` to `frontend/.env.local` and run:

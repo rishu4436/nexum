@@ -1,4 +1,5 @@
 "use client";
+import { TokenLogo } from "./token-logo";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Clock3 } from "lucide-react";
@@ -32,7 +33,7 @@ export function RecentOrders(){
   if(app.demo || !orders.length || app.network!=="preprod")return null;
   return <section className="panel stack recent-orders"><h3>Swap orders on this device</h3>
     {orders.slice(0,10).map(o=><Link className="row between wrap" href={"/trade?asset="+o.swap.asset+"&order="+o.hash} key={o.hash}>
-      <strong>{o.symbol} · {shortId(o.hash,6)}</strong><small>{new Date(o.started).toLocaleString()} · Check receipt →</small>
+      <strong className="row"><TokenLogo asset={o.swap.asset} size={26}/>{o.symbol} · {shortId(o.hash,6)}</strong><small>{new Date(o.started).toLocaleString()} · Check receipt →</small>
     </Link>)}</section>;
 }
 export const walletInput=async (wallet:WalletSession)=>({address:wallet.address,network:wallet.network,utxos:await wallet.getUtxos()});
@@ -141,7 +142,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
   const panel=swap&&details?<div className="order-stage stack">
     <div className="row between wrap"><h2>{review?"Review swap":received?app.demo?"Simulation complete":"Swap complete":status?.execution?.state==="returned"?"Input returned":status?.status==="rejected"?"Order rejected":status?.status==="confirmed"?"Awaiting Minswap payout":"Transaction in progress"}</h2>
       {done?<CheckCircle2 className="accent"/>:<Clock3 className="accent"/>}</div>
-    <div className="order-flow"><strong>{paid}</strong><ArrowRight size={20}/><strong>{received?out(received):done?"No swap":out(swap.expected)+" est."}</strong></div>
+    <div className="order-flow"><strong className="row"><TokenLogo asset={pay?"lovelace":swap.asset} size={26}/>{paid}</strong><ArrowRight size={20}/><strong className="row"><TokenLogo asset={pay?swap.asset:"lovelace"} size={26}/>{received?out(received):done?"No swap":out(swap.expected)+" est."}</strong></div>
     <div className="soft-panel stack">
       <div className="row between wrap"><span>{received?"Tokens received":"Minimum received"}</span><strong className="accent">{out(received??swap.minimum)}</strong></div>
       <div className="row between"><span>Network fee</span><strong>{displayUnits(details.fee)} {ada}</strong></div>

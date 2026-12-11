@@ -1,5 +1,6 @@
 "use client";
 
+import { LaunchLogo } from "./token-logo";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -109,7 +110,7 @@ export function Directory({ home = false }: { home?: boolean }) {
           const state=phase(s), pct=progress(s.raisedLots,s.capLots), liked=saved.includes(s.id);
           return <article key={s.id} className={"sale-row"+(cursor===i?" highlighted":"")}>
             <div className="row"><button aria-label={"Save "+s.name} aria-pressed={liked} className="icon-button" onClick={()=>save(s.id)}><Bookmark size={17} fill={liked?"currentColor":"none"}/></button>
-            <Link className="row sale-name" href={"/launches/"+s.id} aria-label={"View launch "+s.name}><span className={"token-icon tint"+(s.symbol.charCodeAt(0)%4)}>{s.symbol.slice(0,2)}</span><span><strong>{s.name}</strong><small>{s.symbol} · {shortId(s.policyId || s.id,5)}</small></span></Link></div>
+            <Link className="row sale-name" href={"/launches/"+s.id} aria-label={"View launch "+s.name}><LaunchLogo launch={s}/><span><strong>{s.name}</strong><small>{s.symbol} · {shortId(s.policyId || s.id,5)}</small></span></Link></div>
             <Status value={state==="Full"?"full":state==="Awaiting finalization"?"awaiting finalization":s.status}/>
             <div><strong>{formatAda(s.lotLovelace)}</strong><small>{formatUnits(s.lotTokens)} {s.symbol} / lot</small></div>
             <div><span>{formatUnits(s.raisedLots)} / {formatUnits(s.capLots)}</span><div className="progress"><span style={{width:pct+"%"}}/></div></div>

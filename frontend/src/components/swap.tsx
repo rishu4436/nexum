@@ -1,4 +1,5 @@
 "use client";
+import { TokenLogo } from "./token-logo";
 import Link from "next/link";
 import { ArrowDownUp, ChartCandlestick, ChevronDown, ExternalLink, Globe, RefreshCw, Search, Waves } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -7,7 +8,7 @@ import { assetSymbol, demoHistory, number, priceOf, type Market, type Point } fr
 import { calculate, displayUnits, MIN, unitPattern, type Pool } from "@/lib/swap";
 import { api, useApp, useData } from "./state";
 import { ErrorNotice, Explorer, Modal } from "./ui";
-import { Coin, CopyValue, TokenBoard, useMarkets } from "./token-board";
+import { CopyValue, TokenBoard, useMarkets } from "./token-board";
 import { MarketChart } from "./market-chart";
 import { useOrder, walletInput } from "./exchange-order";
 
@@ -72,7 +73,7 @@ export function SwapPanel({ onConnect, initialAsset, orderId }: { onConnect: () 
   const change=last&&first&&points.length>1?(last-first)/first*100:null;
   return <section className="exchange" aria-label={demo?"Simulated exchange":"Minswap exchange"}>
     <aside className="asset-rail stack">
-      <div className="row between wrap"><div className="row"><Coin symbol={market.symbol}/><div><h2>{market.symbol}</h2><small>{market.name}</small></div></div>
+      <div className="row between wrap"><div className="row"><TokenLogo asset={asset} size={46}/><div><h2>{market.symbol}</h2><small>{market.name}</small></div></div>
         <span className="network-tag">{demo?"Demo":"Preprod"}</span></div>
       <div className="row wrap socials">
         {market.x?<a href={"https://x.com/"+market.x} target="_blank" rel="noopener noreferrer" title={"@"+market.x} aria-label="X account">𝕏</a>:<span title="X account unavailable">𝕏</span>}
@@ -103,9 +104,9 @@ export function SwapPanel({ onConnect, initialAsset, orderId }: { onConnect: () 
             <div className="row between wrap"><small>{available!==undefined?"Balance · "+displayUnits(available,payAsset):account?"Reading balance…":"Wallet disconnected"}</small>
               <div className="segmented">{[25,50,75,100].map(n=><button key={n} disabled={!available || !!order.busy} onClick={()=>percent(n)}>{n===100?"Max":n+"%"}</button>)}</div></div>
             <div className="swap-fields">
-              <div className="swap-field stack"><label htmlFor="swap-in">You pay</label><div className="row between"><input id="swap-in" inputMode={ada||asset===MIN?"decimal":"numeric"} disabled={!!order.busy} value={input} placeholder="0" maxLength={18} onChange={e=>setInput(e.target.value)}/><button className="swap-coin" disabled={!!order.busy} onClick={()=>pick(true)}>{pay}<ChevronDown size={14}/></button></div></div>
+              <div className="swap-field stack"><label htmlFor="swap-in">You pay</label><div className="row between"><input id="swap-in" inputMode={ada||asset===MIN?"decimal":"numeric"} disabled={!!order.busy} value={input} placeholder="0" maxLength={18} onChange={e=>setInput(e.target.value)}/><button className="swap-coin" disabled={!!order.busy} onClick={()=>pick(true)}><TokenLogo asset={ada?"lovelace":asset} size={21}/>{pay}<ChevronDown size={14}/></button></div></div>
               <button className="icon-button swap-direction" aria-label="Reverse swap direction" disabled={!!order.busy} onClick={()=>{reverse(!ada);setInput("");}}><ArrowDownUp size={17}/></button>
-              <div className="swap-field stack"><small>You receive · estimate</small><div className="row between"><output>{quote?displayUnits(quote.expected,receiveAsset):"—"}</output><button className="swap-coin" disabled={!!order.busy} onClick={()=>pick(true)}>{receive}<ChevronDown size={14}/></button></div></div>
+              <div className="swap-field stack"><small>You receive · estimate</small><div className="row between"><output>{quote?displayUnits(quote.expected,receiveAsset):"—"}</output><button className="swap-coin" disabled={!!order.busy} onClick={()=>pick(true)}><TokenLogo asset={ada?asset:"lovelace"} size={21}/>{receive}<ChevronDown size={14}/></button></div></div>
             </div>
             <small>{demo?"Simulation only · Virtual balances":ada?"Max reserves 6 tADA for fees, deposit and change.":"Order requires extra tADA for fees and deposit."}</small>
             <ErrorNotice message={balanceError||data.error||(insufficient?"Insufficient funds for this order.":pool&&input&&!quote?"Enter a positive amount producing at least one output unit.":"")}/>

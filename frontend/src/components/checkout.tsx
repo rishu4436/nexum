@@ -1,5 +1,6 @@
 "use client";
 
+import { LaunchLogo } from "./token-logo";
 import { phase } from "./directory";
 import Link from "next/link";
 import { ArrowRight, Check, CircleHelp, LockKeyhole, ShieldCheck, Timer, Wallet } from "lucide-react";
@@ -173,7 +174,7 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
       <div className="row between"><span>Refundable deposit</span><strong>{formatAda(launch.positionDeposit)}</strong></div>
       <div className="row between total"><span>Locked before fees</span><strong>{formatAda(principal+BigInt(launch.positionDeposit))}</strong></div>
       <div className="soft-panel stack"><div className="row"><LockKeyhole size={15}/>After finalization</div>
-        <div className="row between wrap"><span>Success</span><strong className="positive">{formatUnits(BigInt(lots)*BigInt(launch.lotTokens))} {launch.symbol}</strong></div>
+        <div className="row between wrap"><span>Success</span><strong className="positive row"><LaunchLogo launch={launch} size={22}/>{formatUnits(BigInt(lots)*BigInt(launch.lotTokens))} {launch.symbol}</strong></div>
         <small>Plus the {formatAda(launch.positionDeposit)} deposit. Principal goes to the treasury.</small>
         <div className="row between wrap"><span>Refund</span><strong>{formatAda(principal+BigInt(launch.positionDeposit))}</strong></div>
       </div><small><CircleHelp size={14}/> {app.demo?"Virtual amounts only. No network fees.":"Network fees and any extra output ADA appear at wallet review."}</small>

@@ -12,7 +12,6 @@
 .board-head { padding-left:48px; background:#142832; color:var(--muted); font-size:12px; }
 .board-name { display:grid; gap:3px; min-width:0; }
 .board-name small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.coin-art { flex:none; display:inline-grid; place-items:center; width:36px; aspect-ratio:1; border-radius:50%; color:#091e26; font:750 14px "Space Grotesk Variable",sans-serif; letter-spacing:-.04em; }
 .board-tag { font-size:12px; color:#9dcfc8; }
 .board-foot { margin-top:12px; }
 .board-empty { padding:18px; }
@@ -30,7 +29,6 @@
 .exchange button:disabled { cursor:default; opacity:.55; }
 .asset-rail,.trade-main { min-width:0; padding:clamp(18px,2vw,30px); }
 .asset-rail { border-right:1px solid var(--border); background:#0b1921a6; }
-.asset-rail .coin-art { width:46px; font-size:18px; }
 .asset-rail h2 { font-size:22px; overflow-wrap:anywhere; }
 .socials { gap:5px; }
 .socials a,.socials>span { border:1px solid var(--border); background:#122932; font-size:16px; }
@@ -47,7 +45,6 @@
 .trade-entry .swap-field { padding:16px; }
 .exchange .swap-field input,.exchange .swap-field output { font-size:clamp(19px,1.6vw,25px); min-width:0; overflow-wrap:anywhere; }
 .exchange .swap-coin { font-size:13px; gap:6px; padding:8px 10px; max-width:48%; overflow-wrap:anywhere; white-space:normal; }
-.exchange .swap-coin::before { flex:none; width:7px; height:7px; }
 .exchange .swap-details { padding:0; gap:13px; }
 .exchange .swap-details h3 { margin:0; font-size:17px; }
 .exchange .swap-details span { color:var(--muted); }
@@ -91,7 +88,6 @@
   .board-head { padding-left:35px; }
   .board-row>:nth-child(n+3):nth-child(-n+5) { display:none; }
   .board-row .row { gap:6px; }
-  .board-row .coin-art { width:27px; font-size:11px; }
   .board-tools .choices { overflow:visible; }
   .board-tools .choices button { font-size:12px; padding:8px; }
   .token-board select { width:100%; }
@@ -102,7 +98,25 @@
 @media(max-width:380px) {
   .asset-rail,.trade-main { padding:12px; }
   .exchange .swap-field { padding:12px; }
-  .exchange .swap-coin::before { display:none; }
   .exchange .swap-coin { padding:7px; }
   .board-name small { max-width:70px; }
 }
+.asset-logo { display:inline-flex; position:relative; flex:none; place-items:center; justify-content:center; border-radius:50%; overflow:hidden; background:#162e38; box-shadow:inset 0 0 0 1px #ffffff16; vertical-align:middle; }
+.asset-logo img,.asset-logo svg { display:block; width:100%; height:100%; object-fit:contain; }
+.asset-logo[data-logo="image"] { background:#ecf3f5; }
+.asset-logo[data-logo="unavailable"] { background:#1c3540; }
+.exchange .swap-coin::before { display:none; }
+.exchange .swap-coin { padding:6px 9px 6px 6px; }
+.logo-upload { display:flex; flex-wrap:wrap; align-items:center; padding:16px; gap:16px; background:#0a1921; border-radius:14px; border:1px dashed #48636b; }
+.logo-upload>div { display:grid; flex:1; gap:5px; min-width:min(200px,100%); }
+.logo-upload .row { margin-top:6px; }
+.logo-upload input[hidden] { display:none; }
+.logo-upload .asset-logo { border:2px solid #65828b; }
+@media(max-width:500px) {
+  .board-row .asset-logo { width:25px !important; height:25px !important; }
+  .exchange .swap-coin { max-width:54%; gap:4px; }
+  .order-flow .row { flex-wrap:wrap; gap:5px; }
+  .order-flow .row:last-child { justify-content:flex-end; }
+}
+
+.logo-upload .text-link, .board-foot button.text-link { background:transparent; border:0; padding:6px; }

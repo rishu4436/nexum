@@ -1,5 +1,7 @@
 "use client";
 
+import { LaunchLogo } from "./token-logo";
+import { cleanDescription } from "@/lib/logos";
 import Link from "next/link";
 import { ArrowDownUp, ArrowLeft, ArrowRight, CircleAlert, Compass, ExternalLink, Gauge, Gift, LayoutGrid, Rocket, Wallet, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -91,10 +93,10 @@ export function Funding({ launch }: { launch: Launch }) {
 }
 
 export function LaunchCard({ launch, index }: { launch: Launch; index: number }) {
-  const classes = ["violet", "teal", "amber"];
+
   return <article className="panel launch-card">
-    <div className="row between"><span className={`token-icon ${classes[index % classes.length]}`}>{launch.symbol.slice(0, 2)}</span><Status value={launch.status} /></div>
-    <h3>{launch.name}</h3><p>{launch.description}</p>
+    <div className="row between"><LaunchLogo launch={launch} size={42}/><Status value={launch.status} /></div>
+    <h3>{launch.name}</h3><p>{cleanDescription(launch.description)}</p>
     <Funding launch={launch} />
     <div className="row between launch-footer"><span>{formatUnits(launch.lotTokens)} {launch.symbol} / lot</span><Link className="text-link" href={`/launches/${launch.id}`}>View launch <ArrowRight size={15} /></Link></div>
   </article>;

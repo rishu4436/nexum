@@ -10,8 +10,8 @@ export const number = (n: number) => n.toLocaleString("en-US", { maximumSignific
 export const minMarket: Market = { asset: MIN, name: "Minswap", symbol: "MIN", website: "https://minswap.org", x: "MinswapDEX" };
 export function assetSymbol(unit: string) {
   if (unit === MIN) return "MIN";
-  const raw = (unit.slice(56).match(/../g) ?? []).map(v => String.fromCharCode(parseInt(v,16))).join("");
-  return /^[a-zA-Z0-9_.-]{1,18}$/.test(raw) ? raw : unit.slice(0,8) + "…";
+  const raw = (unit.slice(56).replace(/^(?:000de140|0014df10|001bc280)/,"").match(/../g) ?? []).map(v => String.fromCharCode(parseInt(v,16))).join("");
+  return /^[a-zA-Z0-9_. -]{1,18}$/.test(raw) ? raw : unit.slice(0,8) + "…";
 }
 // Keep founder links readable on hosts that only store the original description schema.
 export function publicMetadata(meta: ProjectDescription) {

@@ -1,5 +1,7 @@
 "use client";
 
+import { TokenLogo, LaunchLogo } from "./token-logo";
+import { cleanDescription } from "@/lib/logos";
 import { Directory, phase } from "./directory";
 import Link from "next/link";
 import {
@@ -14,7 +16,7 @@ import { discoverWallets, prepareSocialWallet, SOCIAL_WALLET, walletMessage } fr
 import { api, useApp, useData } from "./state";
 import { Back, Brand, Countdown, DemoEntry, Empty, ErrorNotice, Explorer, Funding, Heading, Modal, navigation, Status, WalletButton } from "./ui";
 import { Contribution, TransactionAction } from "./checkout";
-import { Asset, Earn, FindPosition, MarketCard, Portfolio, Rewards, TrackTransaction, Trade } from "./consumer";
+import { Asset, Earn, FindPosition, Portfolio, Rewards, TrackTransaction, Trade } from "./consumer";
 import { Studio, WidgetDocs } from "./studio";
 
 export function Workspace({ route, query }: { route: string[]; query: Record<string, string> }) {
@@ -135,7 +137,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   const exact = launchId.safeParse(query.trim());
   return <Modal title="Find launches or assets" onClose={onClose}><div className="stack">
     <div className="search-field"><Search size={18} /><input autoFocus aria-label="Search term" placeholder="Name, ticker, policy ID or launch ID" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-    {matches.slice(0, 8).map((launch) => <Link key={launch.id} className="search-result" href={`/launches/${launch.id}`} onClick={onClose}><span>{launch.name} <small>{launch.symbol} · {launch.policyId.slice(-8)||launch.id}</small></span><ChevronRight size={16} /></Link>)}
+    {matches.slice(0, 8).map((launch) => <Link key={launch.id} className="search-result" href={`/launches/${launch.id}`} onClick={onClose}><span className="row"><LaunchLogo launch={launch} size={28}/>{launch.name} <small>{launch.symbol} · {launch.policyId.slice(-8)||launch.id}</small></span><ChevronRight size={16} /></Link>)}
     {!app.demo && exact.success && !matches.length && <Link className="button secondary" href={`/launches/${exact.data}`} onClick={onClose}>Look up launch on chain <ArrowRight size={16} /></Link>}
     {!app.demo && /^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(query.trim()) && <Link className="button secondary" href={`/assets/${query.trim()}`} onClick={onClose}>Look up exact asset unit <ArrowRight size={16} /></Link>}
     {!matches.length && !exact.success && <p>No matching launches in this workspace.</p>}
@@ -181,8 +183,8 @@ function Explore() {
   }, []);
   return <>
     <Directory home />
-    {!app.demo && <section className="section"><MarketCard /></section>}
-    {!app.demo && watched.length > 0 && <section className="section panel stack"><h2>Watchlist</h2>{watched.map((item) => <Link key={item} href={`/assets/${item}`} className="search-result"><span>{item === "ada" ? "Cardano · ADA" : `${item.slice(0, 14)}…${item.slice(-6)}`}</span><ArrowRight size={16} /></Link>)}</section>}
+
+    {!app.demo && watched.length > 0 && <section className="section panel stack"><h2>Watchlist</h2>{watched.map((item) => <Link key={item} href={`/assets/${item}`} className="search-result"><span className="row"><TokenLogo asset={item} size={26}/>{item === "ada" ? "Cardano · ADA" : `${item.slice(0, 14)}…${item.slice(-6)}`}</span><ArrowRight size={16} /></Link>)}</section>}
   </>;
 }
 
@@ -225,8 +227,8 @@ function LaunchPage({ id, view, query, onConnect }: { id: string; view: string; 
     return <><Back /><Empty title="Network mismatch" description="The checkout link belongs to a different network." /></>;
   }
   if (!launch) return <><Back /><Empty title={loading ? "Reading launch" : "Launch unavailable"} description={error || "Check the launch ID and selected site."}>{id.startsWith("demo-") && <DemoEntry label="Open demo" />}</Empty></>;
-  return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={launch.description}><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></Heading>
-    <div className="detail-grid"><div className="stack"><section className="panel launch-overview stack"><div className="row between"><div className="row"><span className="token-icon violet">{launch.symbol.slice(0, 2)}</span><div><h2>{launch.symbol} sale</h2><span className="muted">Fixed price · Escrow protected</span></div></div><span className="row small muted"><Countdown closesAt={launch.closesAt} /></span></div>
+  return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={cleanDescription(launch.description)}><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></Heading>
+    <div className="detail-grid"><div className="stack"><section className="panel launch-overview stack"><div className="row between"><div className="row"><LaunchLogo launch={launch} size={46}/><div><h2>{launch.symbol} sale</h2><span className="muted">Fixed price · Escrow protected</span></div></div><span className="row small muted"><Countdown closesAt={launch.closesAt} /></span></div>
       <Funding launch={launch} /><div className="data-grid"><div><small>Cap</small><strong>{formatAda(amountForLots(launch.capLots, launch.lotLovelace))}</strong></div><div><small>Fixed supply</small><strong>{formatUnits(launch.supply)}</strong></div><div><small>{launch.network === "demo" ? "Close (UTC)" : "Close"}</small><strong>{launch.network === "demo" ? new Date(launch.closesAt).toISOString().slice(0,16).replace("T"," ") : new Date(launch.closesAt).toLocaleString()}</strong></div></div>
       {launch.stateTx && <div className="row between muted small wrap"><span>Indexed {new Date(launch.observedAt).toLocaleTimeString()}</span><Link className="text-link" href={`/assets/${launch.policyId}${launch.assetNameHex}`}>Asset identity <ArrowRight size={14} /></Link><Explorer tx={launch.stateTx} network={launch.network} /></div>}
     </section><Passport launch={launch} /></div>
@@ -250,5 +252,5 @@ function Embed({ id, query }: { id?: string; query: Record<string, string> }) {
   if (launch.network === "demo") params.set("demo", "1");
   const theme = query.theme === "light" ? "embed-light" : query.theme === "auto" ? "embed-auto" : "";
   const checkout = "/buy/" + launch.id + "?" + params.toString();
-  return <main className={`embed-shell ${theme}`}><section className="panel checkout stack"><div className="row between"><span className="row"><ShieldCheck className="accent" size={18} />{launch.network === "demo" ? "Demo preview" : launch.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></div><h1>{launch.name}</h1><Funding launch={launch} />{phase(launch)==="Open"?<><label htmlFor="embed-lots">Whole lots</label><input id="embed-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /><div className="row between"><span>Contribution</span><strong>{quote ? formatAda(quote.principal) : "Unavailable"}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{quote ? `${formatUnits(quote.allocation)} ${launch.symbol}` : "—"}</strong></div>{quote && <div className="row between"><span>Refundable deposit</span><strong>{formatAda(quote.deposit)}</strong></div>}{!quote && <p>Choose a whole lot count within remaining capacity.</p>}</>:<p>{phase(launch)==="Full"?"Sale full · Awaiting close":phase(launch)} · {new Date(launch.closesAt).toUTCString()}</p>}{quote && <><a className="button primary full" href={checkout} target="_blank" rel="noopener noreferrer">Review on NEXUM <ExternalLink size={16} /></a><a className="text-link" href={checkout} target="_top" rel="noopener noreferrer">Open checkout in this tab</a></>}<a href={`/passport/${launch.id}?${params}`} target="_blank" rel="noopener noreferrer" className="text-link">Launch Passport <ExternalLink size={14} /></a></section></main>;
+  return <main className={`embed-shell ${theme}`}><section className="panel checkout stack"><div className="row between"><span className="row"><ShieldCheck className="accent" size={18} />{launch.network === "demo" ? "Demo preview" : launch.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></div><h1 className="row"><LaunchLogo launch={launch}/>{launch.name}</h1><Funding launch={launch} />{phase(launch)==="Open"?<><label htmlFor="embed-lots">Whole lots</label><input id="embed-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /><div className="row between"><span>Contribution</span><strong>{quote ? formatAda(quote.principal) : "Unavailable"}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{quote ? `${formatUnits(quote.allocation)} ${launch.symbol}` : "—"}</strong></div>{quote && <div className="row between"><span>Refundable deposit</span><strong>{formatAda(quote.deposit)}</strong></div>}{!quote && <p>Choose a whole lot count within remaining capacity.</p>}</>:<p>{phase(launch)==="Full"?"Sale full · Awaiting close":phase(launch)} · {new Date(launch.closesAt).toUTCString()}</p>}{quote && <><a className="button primary full" href={checkout} target="_blank" rel="noopener noreferrer">Review on NEXUM <ExternalLink size={16} /></a><a className="text-link" href={checkout} target="_top" rel="noopener noreferrer">Open checkout in this tab</a></>}<a href={`/passport/${launch.id}?${params}`} target="_blank" rel="noopener noreferrer" className="text-link">Launch Passport <ExternalLink size={14} /></a></section></main>;
 }

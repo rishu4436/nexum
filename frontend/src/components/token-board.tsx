@@ -1,4 +1,5 @@
 "use client";
+import { TokenLogo } from "./token-logo";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { ArrowUpRight, Check, Copy, Search, Star } from "lucide-react";
@@ -12,10 +13,6 @@ export function useMarkets(){
   const app=useApp();
   const source=useData<Pool[]>(app.demo || app.host.mode==="demo" || (app.host.mode==="both" && !app.health) || app.network!=="preprod" ? null : "exchange/markets",app.revision,"refresh");
   return {...source, markets:app.demo ? simulatedMarkets(app.demo) : combineMarkets(source.data ?? [],app.launches)};
-}
-export function Coin({symbol}:{symbol:string}){
-  const hue=Array.from(symbol).reduce((n,c)=>n*13+c.charCodeAt(0),0)%360;
-  return <span className="coin-art" aria-hidden style={{background:"linear-gradient(135deg,hsl("+hue+" 78% 84%),hsl("+((hue+47)%360)+" 62% 58%))"}}>{symbol.slice(0,2).toUpperCase()}</span>;
 }
 export function CopyValue({value,label}:{value:string;label:string}){
   const [state,setState]=useState("");
@@ -52,7 +49,7 @@ export function TokenBoard({search="",picker=false,choose}:{search?:string;picke
       {rows.slice(0,limit).map(m=>{
         const saved=pins.includes(m.asset);
         const href="/trade?asset="+m.asset;
-        const body=<><span className="row"><Coin symbol={m.symbol}/><span className="board-name"><strong>{m.symbol}</strong><small>{m.asset.startsWith("demo-") || m.asset===MIN?m.name:shortId(m.asset,6)}</small></span></span>
+        const body=<><span className="row"><TokenLogo asset={m.asset}/><span className="board-name"><strong>{m.symbol}</strong><small>{m.asset.startsWith("demo-") || m.asset===MIN?m.name:shortId(m.asset,6)}</small></span></span>
           <strong>{m.pool ? number(priceOf(m.pool)) : "—"}</strong>
           <span>{m.pool ? number(Number(m.pool.ada)/1e6) : "—"}</span><span>{m.pool ? m.pool.feeA/100+"%" : "—"}</span>
           <span className="board-tag">{app.demo?"Simulated":m.pool?"Minswap V2":"Check pool"}</span><ArrowUpRight size={17}/></>;
