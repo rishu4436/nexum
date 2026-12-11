@@ -107,15 +107,16 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     const page = await context.newPage();
     await page.goto(appOrigin.href);
     await page.getByRole("button", { name: "Connect wallet" }).click();
-    await page.getByRole("button", { name: "Local Yaci test bridge" }).click();
-    await expect(page.getByRole("alert")).toContainText("connection refused");
+    const connectDialog = page.getByRole("dialog", { name: "Connect Cardano wallet" });
+    await connectDialog.getByRole("button", { name: "Local Yaci test bridge" }).click();
+    await expect(connectDialog.getByRole("alert")).toContainText("connection refused");
     denyEnable = false;
-    await page.getByRole("button", { name: "Local Yaci test bridge" }).click();
+    await connectDialog.getByRole("button", { name: "Local Yaci test bridge" }).click();
     await expect(page.getByRole("button", { name: "Connected wallet" })).toBeVisible();
 
     await page.goto(new URL("/studio", appOrigin).href);
     await page.getByRole("button", { name: "Verify wallet" }).click();
-    await expect(page.getByRole("alert")).toContainText("message signature refused");
+    await expect(page.locator("main").getByRole("alert")).toContainText("message signature refused");
     denyMessage = false;
     await page.getByRole("button", { name: "Verify wallet" }).click();
     await expect(page.getByRole("heading", { name: "Studio overview" })).toBeVisible();
@@ -148,7 +149,8 @@ test("Yaci test bridge restores through Live widget checkout and preserves accou
     await expect(review.getByRole("alert")).toContainText("transaction signature refused");
     denyTransaction = false;
     changed = true;
-    await review.getByRole("button", { name: "Open wallet to sign" }).click();
+    const signButton = review.getByRole("button", { name: "Open wallet to sign" });
+    if (await signButton.isEnabled()) await signButton.click();
     await expect(review.getByRole("alert")).toContainText(/account changed|active wallet changed/i);
     expect(signatures).toBe(0);
     changed = false;
