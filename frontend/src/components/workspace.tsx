@@ -61,11 +61,11 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
         <span className="network-tag"><span />{app.demo ? "Demo" : app.network === "yaci" ? "Yaci" : "Preprod"}</span>
         <button className="icon-button ai-trigger" aria-label="Open Passport assistant" onClick={() => setAssistantOpen(true)}><Sparkles size={18} /></button>
         <Link href={studio ? "/" : "/studio"} className="studio-link">{studio ? "Back to App" : "Studio"} <ExternalLink size={13} /></Link>
-        {app.demo ? <Link href="/portfolio" className="button secondary wallet-button"><Wallet size={16} /><span>Demo wallet</span></Link> : !app.host.readOnly && <WalletButton address={app.wallet?.address} onClick={openWallet} />}
+        {app.demo ? <Link href="/portfolio" className="button secondary wallet-button"><Wallet size={16} /><span>Demo wallet</span></Link> : <WalletButton address={app.wallet?.address} onClick={openWallet} />}
         {!studio && <button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}><Menu size={22} /></button>}
       </div>
     </div></header>
-    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.host.mode === "live" && app.host.readOnly && <div className="notice" role="status">Live site · Preprod wallet actions are pending provider and storage setup.</div>}{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{content}</main>
+    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.host.mode === "live" && app.host.readOnly && <div className="notice" role="status">Connect a Cardano testnet wallet to view your receive address. Preprod transactions require provider and storage setup.</div>}{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{content}</main>
     <footer className="footer"><span>NEXUM · Cardano DevX</span><Link href="/docs/widget">Integration docs <ArrowRight size={13} /></Link><a href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></footer>
     {!studio && <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}><Icon size={18} />{label}</Link>)}</nav>}
     {walletOpen && <WalletDialog onClose={() => setWalletOpen(false)} />}
@@ -102,7 +102,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   return <><Modal title={app.wallet ? "Connected wallet" : "Connect Cardano wallet"} onClose={onClose} suspended={busy === SOCIAL_WALLET}>
     <div className="stack"><ErrorNotice message={error} />
       {app.wallet ? <><div className="soft-panel stack"><strong>{app.wallet.label}</strong><span>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><span className="muted">Receive address</span><code className="break">{app.wallet.address}</code><button className="button secondary" onClick={() => navigator.clipboard?.writeText(app.wallet!.address).catch(() => setError("Copy the receive address shown above."))}>Copy receive address</button></div>
-        {app.network === "preprod" && <p>Fund this address with Preprod test ADA for the contribution, deposit, network fee, and script collateral. <a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Open Cardano testnet faucet</a></p>}
+        {app.network === "preprod" && (app.host.readOnly ? <p>Confirm that your wallet is set to Preprod. This view shows its receive address.</p> : <p>Fund this address with Preprod test ADA for the contribution, deposit, network fee, and script collateral. <a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Open Cardano testnet faucet</a></p>)}
         {app.wallet.id === SOCIAL_WALLET && <p className="small">Disconnect ends your NEXUM session and asks NuFi to sign out of the embedded wallet.</p>}
         <button className="button secondary" onClick={async () => { await app.disconnect(); onClose(); }}>Disconnect wallet</button></> : <>
         {!app.health && (app.healthError ? <ErrorNotice message="NEXUM could not identify its network. Reload this page to try again." /> : <p role="status" className="small muted">Identifying the NEXUM network…</p>)}

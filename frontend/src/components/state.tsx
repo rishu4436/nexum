@@ -114,10 +114,12 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     activeWallet.current = null;
     setWallet(null);
     localStorage.removeItem(WALLET_KEY);
-    try { await api("auth/disconnect", {}); } catch { /* Local wallet access is released either way. */ }
+    if (!host.readOnly) {
+      try { await api("auth/disconnect", {}); } catch { /* Local wallet access is released either way. */ }
+    }
     if (previous?.id === SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     refresh();
-  }, [refresh]);
+  }, [refresh, host.readOnly]);
 
   const network = health?.network ?? catalog.data?.network ?? "preprod";
   const ready = Boolean(health);
@@ -131,7 +133,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     if (ticket !== generation.current) return;
     const previous = activeWallet.current;
     if (previous && (previous.address !== next.address || previous.id !== next.id || previous.network !== network)) {
-      await api("auth/disconnect", {});
+      if (!host.readOnly) await api("auth/disconnect", {});
       if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     }
     signal?.throwIfAborted();
@@ -161,22 +163,22 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     setWalletNotice("");
     localStorage.setItem(WALLET_KEY, id);
     refresh();
-  }, [network, nufiEnabled, refresh, disconnect]);
+  }, [network, nufiEnabled, refresh, disconnect, host.readOnly]);
 
   const connect = useCallback(async (id: string, signal?: AbortSignal) => {
-    if (host.readOnly) throw new Error("Wallet actions are unavailable on this site.");
+    if (host.mode === "demo" || demo) throw new Error("Switch to the Live site to connect a wallet.");
     if (!ready) throw new Error("Wait for NEXUM to identify its network, then reconnect.");
     await bindWallet(id, false, signal);
-  }, [bindWallet, ready, host.readOnly]);
+  }, [bindWallet, ready, host.mode, demo]);
 
   useEffect(() => {
-    if (!ready || demo || isolatedEmbed || host.readOnly || activeWallet.current) return;
+    if (!ready || demo || isolatedEmbed || host.mode === "demo" || activeWallet.current) return;
     const id = localStorage.getItem(WALLET_KEY);
     if (id === SOCIAL_WALLET) setWalletNotice("Reconnect your NuFi Google wallet to continue in this tab.");
     else if (id) void bindWallet(id, true).then(() => {
       if (!activeWallet.current) setWalletNotice("Reconnect your wallet to continue in this tab.");
     }).catch(() => setWalletNotice("Reconnect your wallet to continue in this tab."));
-  }, [bindWallet, ready, isolatedEmbed, demo, host.readOnly]);
+  }, [bindWallet, ready, isolatedEmbed, demo, host.mode]);
 
   useEffect(() => {
     if (!wallet || isolatedEmbed || demo) return;
