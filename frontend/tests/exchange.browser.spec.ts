@@ -5,6 +5,7 @@ test("Demo discovery, chart, bidirectional swap, receipt and persistence stay is
   page.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/exchange/")) reads.push(r.url());});
   await page.goto("/?demo=1");
   await expect(page.getByText("Demo mode",{exact:true})).toBeVisible();
+  await expect(page.locator('.board-entry [data-logo="demo"]')).toHaveCount(5);
   await page.getByRole("button",{name:"Favorite ARC",exact:true}).click();
   await page.getByRole("button",{name:"Favorites",exact:true}).click();
   await expect(page.locator(".board-entry")).toHaveCount(1);

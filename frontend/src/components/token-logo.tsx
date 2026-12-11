@@ -20,7 +20,7 @@ export function TokenLogo({asset,description,preview,size=36}:{asset:string;desc
   const app=useApp();
   const [broken,fail]=useState<string[]>([]);
   const demo=asset.startsWith("demo-") || !!app.demo || app.host.mode==="demo";
-  const id=demo?demoSymbols[asset]??asset:asset;
+  const id=demo?demoSymbols[asset.replace(/^demo-/,"").toUpperCase()]??asset:asset;
   const example=demo?examples[id]:undefined;
   const label=asset==="lovelace"||asset==="ada"?"ADA":asset===MIN?"MIN":asset;
   const ref=uploadedLogo(description??app.launches.find(l=>launchUnit(l)===asset)?.description);
