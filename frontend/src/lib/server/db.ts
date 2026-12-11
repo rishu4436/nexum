@@ -186,6 +186,7 @@ export function createCampaign(projectId: string, input: Omit<Campaign, "project
 }
 
 export interface IntentEvidence {
+  swap?: import("../swap").SwapReview;
   saleId?: string;
   projectId?: string;
   receipt?: string;

@@ -4,6 +4,8 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Add Live Preprod Minswap V2 exact-input swaps in Trade, with a tADA/MIN default, native asset lookup, pool creation on Minswap, separate placement and payout tracking, and shared CIP-30 review. The opt-in Preprod check validates unsigned orders and an existing on-chain payout. A fresh Eternl-signed fill remains to be recorded.
+
 - Redesign Explore, launch filtering, Passport, contribution review, wallet onboarding, Portfolio, Trade, Rewards and Studio for desktop and mobile. Add a capacity meter, explicit success and refund amounts, transaction lookup, and saved launch filters.
 - Add a browser-only Studio simulation, supply preview, session drafts, and widget sizing and theme previews. Keep public Demo and Preprod data separate.
 

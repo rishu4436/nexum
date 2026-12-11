@@ -8,6 +8,8 @@ import { demoResolve, readDemoLaunches } from "@/lib/demo";
 import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type BeneficiaryVesting, type Position, type TransactionObservation } from "@/lib/domain";
 import { api, useApp, useData } from "./state";
 import { Back, DemoEntry, Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
+import { SwapPanel } from "./swap";
+import { SwapReceipt } from "./swap-receipt";
 import { TransactionAction } from "./checkout";
 
 type Market = { name: string; symbol: string; source: string; url: string; observedAt: string; price: number; change: number; volume: number; marketCap: number };
@@ -23,7 +25,7 @@ export function MarketCard() {
   </section>;
 }
 
-export function Trade() {
+export function Trade({ onConnect, asset }: { onConnect: () => void; asset?: string }) {
   const app = useApp();
   const open = app.launches.filter((launch) => launch.status === "open");
   const [selected, setSelected] = useState("");
@@ -31,8 +33,10 @@ export function Trade() {
   const [pro, setPro] = useState(false);
   const sale = open.find((launch) => launch.id === selected) ?? open[0];
   const valid = /^[1-9]\d{0,11}$/.test(lots) && (!sale || BigInt(lots) <= BigInt(sale.capLots) - BigInt(sale.raisedLots));
-  return <><Heading title="Trade" subtitle="Compare Cardano reference prices or review a protected contribution." />
-    <div className="detail-grid"><div className="stack">{!app.demo && <MarketCard />}{!app.demo && <PriceHistory />}<div className="panel stack"><div className="row"><ChartNoAxesCombined size={19} className="accent" /><h2>{app.demo?"Simulation":"Read-only market data"}</h2></div><p>{app.demo?"Use virtual ADA to review a fixed-price sale. No wallet or exchange is involved.":"Mainnet prices are for research. Preprod swaps and bridges are unavailable. Contributions use the launch’s fixed price."}</p></div></div>
+  const live = !app.demo && app.host.mode !== "demo" && !app.host.readOnly && app.health?.network === "preprod";
+  return <><Heading title="Trade" subtitle={live ? "Swap on Cardano Preprod or review a protected contribution." : "Compare Cardano reference prices or review a protected contribution."} />
+    {live && <SwapPanel key={asset} initialAsset={asset} onConnect={onConnect} />}
+    <div className="detail-grid"><div className="stack">{!app.demo && <MarketCard />}{!app.demo && <PriceHistory />}<div className="panel stack"><div className="row"><ChartNoAxesCombined size={19} className="accent" /><h2>{app.demo?"Simulation":"Read-only market data"}</h2></div><p>{app.demo?"Use virtual ADA to review a fixed-price sale. No wallet or exchange is involved.":"Mainnet prices are for research only. Bridging is unavailable. Contributions use the launch’s fixed price."}</p></div></div>
       <div className="panel checkout stack"><div className="row between"><h2>Fixed-price contribution</h2><div className="segmented"><button aria-pressed={!pro} onClick={() => setPro(false)}>Simple</button><button aria-pressed={pro} onClick={() => setPro(true)}>Pro</button></div></div>
         {sale ? <><div className="field"><label htmlFor="trade-sale">Launch</label><select id="trade-sale" value={sale.id} onChange={(event) => setSelected(event.target.value)}>{open.map((launch) => <option key={launch.id} value={launch.id}>{launch.name} · {launch.symbol}</option>)}</select></div><div className="field"><label htmlFor="trade-lots">Lots</label><input id="trade-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /></div>
           <div className="row between"><span>Principal</span><strong>{valid ? formatAda(amountForLots(lots, sale.lotLovelace)) : "—"}</strong></div><div className="row between"><span>Conditional output</span><strong>{valid ? `${formatUnits(amountForLots(lots, sale.lotTokens))} ${sale.symbol}` : "—"}</strong></div>
@@ -175,7 +179,7 @@ export function Asset({ id }: { id: string }) {
     setWatched(!watched);
   }
   return <><Back href="/" label="Explore" /><Heading title={id === "ada" ? "Cardano · ADA" : "Asset detail"} subtitle={id === "ada" ? "Mainnet reference market" : shortId(id)}>{!app.demo && <button className="button secondary" aria-pressed={watched} onClick={toggle}><Bookmark size={16} />{watched ? "Watching" : "Watch asset"}</button>}</Heading>
-    {id === "ada" && !app.demo ? <div className="stack"><MarketCard /><PriceHistory /></div> : result.data ? <div className="panel stack"><h2>Indexed asset</h2><code className="break">{result.data.unit}</code><div className="row between"><span>Indexed quantity</span><strong>{formatUnits(result.data.quantity)}</strong></div><small>{result.data.source} · {new Date(result.data.observedAt).toLocaleString()}</small></div> : <Empty title="Source unavailable" description={result.error || "Asset data is unavailable in this context."} />}
+    {id === "ada" && !app.demo ? <div className="stack"><MarketCard /><PriceHistory /></div> : result.data ? <div className="panel stack"><h2>Indexed asset</h2><code className="break">{result.data.unit}</code>{app.network === "preprod" && !app.demo && !app.host.readOnly && <Link className="text-link" href={"/trade?asset=" + result.data.unit}>Check Minswap liquidity <ArrowRight size={16}/></Link>}<div className="row between"><span>Indexed quantity</span><strong>{formatUnits(result.data.quantity)}</strong></div><small>{result.data.source} · {new Date(result.data.observedAt).toLocaleString()}</small></div> : <Empty title="Source unavailable" description={result.error || "Asset data is unavailable in this context."} />}
   </>;
 }
 
@@ -249,8 +253,9 @@ export function TrackTransaction({ id }: { id: string }) {
     finally { setBusy(false); }
   }
   return <><Back href="/portfolio" label="Portfolio" /><Heading title="Transaction status" subtitle={shortId(id)} /><ErrorNotice message={error || retryError} /><section className="panel stack">
-    <div className="row wrap"><ShieldCheck className="accent" size={19} /><h2>Chain verification</h2>{data && <Status value={data.status} />}</div>
+    <div className="row wrap"><ShieldCheck className="accent" size={19} /><h2>Chain verification</h2>{data && <Status value={data.swap && data.status === "confirmed" ? "Order confirmed" : data.status} />}</div>
     <p>{!exists ? "Choose a valid Live transaction hash." : data?.status === "confirmed" ? "NEXUM observed the matching transaction outputs." : data?.status === "expired" || data?.status === "rejected" ? "The original operation ended. Return to the sale for a fresh review." : loading ? "Checking the selected network…" : "Waiting for indexed transaction evidence."}</p>
+    {data?.swap && <SwapReceipt data={data} />}
     {data?.observation && <p className="small muted">Provider observation {data.observation}{data.observedAt ? " · " + new Date(data.observedAt).toLocaleString() : ""}</p>}
     {exists && <><code className="break">{id}</code><Explorer tx={id} network={app.network} /></>}
     {data?.canRetry && data.observation !== "unavailable" && <button className="button secondary" disabled={busy} onClick={retry}>Retry original signed transaction</button>}

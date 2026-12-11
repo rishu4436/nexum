@@ -18,6 +18,8 @@ import { recoverPosition, walletPositions } from "@/lib/server/positions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+import { readPool } from "@/lib/server/minswap";
+
 type Context = { params: Promise<{ path: string[] }> };
 
 export async function GET(request: NextRequest, context: Context) {
@@ -32,6 +34,11 @@ export async function GET(request: NextRequest, context: Context) {
     if (route === "health") return json({ ok: true, network, providerConfigured: providerConfigured(),
       ...(host.mode === "live" ? { transactionsEnabled: !host.readOnly } : {}),
       ...(!host.readOnly && network === "preprod" && providerConfigured() && process.env.NEXUM_NUFI_PREPROD === "true" ? { nufiEnabled: true } : {}) });
+    if (route === "swaps" && id === "pool") {
+      rateLimit(request, "swap-pool", 30);
+      if (network !== "preprod" || host.readOnly) throw new HttpError(409, "Select Live Preprod for swaps.");
+      return json(await readPool(await getChain(), request.nextUrl.searchParams.get("asset") ?? undefined));
+    }
     if (route === "ready") {
       rateLimit(request, "chain-readiness", 30);
       const chain = await getChain();

@@ -8,6 +8,8 @@ import { z } from "zod";
 import { chainName, hash, launchId, paymentAddress, positive, quoteLaunch, safeSlug } from "../domain";
 import { getChain, publishedVesting, readLaunch, saleAt, verifiedWallet, type Chain } from "./chain";
 import { acquireSubmission, commitConfirmation, discardReview, finishSubmission, getCampaign, intentByHash, intentById, pendingProjectIntents, projectForLaunch, readProject, recordObservation, saveIntent, type Credit, type Intent, type IntentEvidence, type Observation, type Session } from "./db";
+import { unitPattern } from "../swap";
+import { buildSwap, execution } from "./minswap";
 import { HttpError } from "./http";
 
 const hex = z.string().regex(/^(?:[0-9a-f]{2})+$/).max(24_000);
@@ -16,7 +18,12 @@ const projectId = z.uuid();
 const saleAction = z.enum(["contribute", "finalize", "settle", "refund", "recover-inventory"]);
 const vestingAction = z.enum(["vesting-lock", "vesting-claim", "vesting-recover"]);
 export const transactionInput = z.object({
-  wallet, action: z.enum(["initialize", ...saleAction.options, ...vestingAction.options]),
+  wallet, action: z.enum(["swap", "initialize", ...saleAction.options, ...vestingAction.options]),
+  swap: z.object({
+    asset: z.string().regex(unitPattern), from: z.enum(["tADA", "token"]), pool: z.string().regex(/^[0-9a-f]{64}#\d{1,5}$/),
+    amount: z.string().regex(/^[1-9]\d{0,16}$/), minimum: z.string().regex(/^[1-9]\d{0,18}$/),
+    slippage: z.union([z.literal(50), z.literal(100), z.literal(200)]),
+  }).optional(),
   projectId: projectId.optional(), saleId: launchId.optional(),
   lots: positive.optional(), receipt: hash.optional(), stateTx: hash.optional(), campaign: safeSlug.optional(),
   vestingRef: z.string().regex(/^[0-9a-f]{64}#\d{1,5}$/).optional(),
@@ -51,7 +58,7 @@ async function inspect(chain: Chain, built: BuiltTx, evidence: IntentEvidence, s
 }
 
 const titles: Record<z.infer<typeof transactionInput>["action"], string> = {
-  initialize: "Mint fixed supply and initialize sale", contribute: "Lock contribution in escrow",
+  swap: "Review Minswap order", initialize: "Mint fixed supply and initialize sale", contribute: "Lock contribution in escrow",
   finalize: "Finalize the funding outcome", settle: "Claim tokens and settle treasury proceeds",
   refund: "Refund principal and deposit", "recover-inventory": "Recover unreserved inventory",
   "vesting-lock": "Lock the team allocation", "vesting-claim": "Claim vested units", "vesting-recover": "Recover unclaimed vesting",
@@ -68,7 +75,12 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
   let built: BuiltTx;
 
   try {
-    if (action === "initialize" || action === "vesting-lock") {
+    if (action === "swap") {
+      const result = await buildSwap(chain, payer.wallet, owner, input.swap);
+      built = result.built;
+      selection = result.selection;
+      evidence.swap = result.review;
+    } else if (action === "initialize" || action === "vesting-lock") {
       const project = input.projectId && readProject(input.projectId);
       if (!project || !user || user.network !== chain.name || user.address !== owner || project.owner !== owner || project.network !== chain.name) {
         throw new HttpError(403, "Verify the project's founder wallet before this action");
@@ -171,6 +183,9 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
       .map(({ output }) => deserializeAddress(output.address).pubKeyHash).filter(Boolean);
     evidence.requiredKeys = [...new Set<string>([...inputKeys, ...(body.requiredSigners()?.toCore() ?? [])])].sort();
     const review = await inspect(chain, built, evidence, selection);
+    if (evidence.swap && (!evidence.output?.datum || (evidence.swap.from === "token" && evidence.output.quantity !== evidence.swap.amount))) {
+      throw new HttpError(409, "The Minswap output does not match the reviewed order.");
+    }
     const ledgerExpiresAt = ledgerEnd === null ? null : new TxBuilder({ network: chain.network, provider: chain.provider }).timeAt(ledgerEnd);
     const expires = Math.min(Date.now() + 180_000, ledgerExpiresAt ?? Infinity);
     if (expires <= Date.now()) throw new HttpError(409, "The transaction window expired. Request a fresh review.");
@@ -182,7 +197,7 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
     }
     const id = existing?.id ?? saveIntent({ hash: built.txHash, network: chain.name, owner, action, cbor: built.tx, evidence, expires, ledgerStart, ledgerEnd });
     if (!id) throw new HttpError(409, "Another review for this action is already open");
-    return { id, cbor: built.tx, hash: built.txHash, title: titles[action], expiresAt: existing?.expires ?? expires, ledgerExpiresAt, ...review };
+    return { id, swap: evidence.swap, cbor: built.tx, hash: built.txHash, title: titles[action], expiresAt: existing?.expires ?? expires, ledgerExpiresAt, ...review };
   } catch (error) {
     asIssue(error);
   }
@@ -252,6 +267,7 @@ export function bodyRejected(error: unknown) {
 }
 
 const observationState = (intent: Intent, slot: number) => ({
+  swap: intent.evidence.swap,
   hash: intent.hash, status: intent.status, observation: intent.observation, observedAt: intent.observedAt,
   canRetry: Boolean(intent.signed && ["submitting", "uncertain", "submitted", "unknown"].includes(intent.status) &&
     (intent.ledgerEnd === null || slot < intent.ledgerEnd)),
@@ -325,7 +341,11 @@ export async function confirmTransaction(chain: Chain, intent: Intent) {
     return observed("unknown", "mismatch", true);
   }
   commitConfirmation(intent, Number(detail.slot ?? chain.slot), chain.slot, expected.index);
-  return observationState(intentById(intent.id) ?? intent, chain.slot);
+  const state = observationState(intentById(intent.id) ?? intent, chain.slot);
+  if (intent.evidence.swap && state.status === "confirmed") {
+    return { ...state, execution: await execution(chain, intent.hash, expected.index, intent.owner, intent.evidence.swap) };
+  }
+  return state;
 }
 
 export async function reconcileCredits(chain: Chain | null, entries: Credit[]) {

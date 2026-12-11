@@ -11,8 +11,10 @@ import { SOCIAL_WALLET, walletMessage, type WalletSession } from "@/lib/wallet";
 import { api, useApp } from "./state";
 import { ErrorNotice, Explorer, Modal, Status } from "./ui";
 
-type Action = "initialize" | "contribute" | "settle" | "refund" | "finalize" | "recover-inventory" | "vesting-lock" | "vesting-claim" | "vesting-recover";
-type Request = { action: Action; saleId?: string; projectId?: string; lots?: string; stateTx?: string; receipt?: string; campaign?: string; vestingRef?: string };
+import { SwapAmounts, SwapReceipt } from "./swap-receipt";
+
+type Action = "swap" | "initialize" | "contribute" | "settle" | "refund" | "finalize" | "recover-inventory" | "vesting-lock" | "vesting-claim" | "vesting-recover";
+type Request = { action: Action; swap?: import("@/lib/swap").Swap; saleId?: string; projectId?: string; lots?: string; stateTx?: string; receipt?: string; campaign?: string; vestingRef?: string };
 
 export function TransactionAction({ label, request, onConnect, variant = "primary" }: {
   label: string; request: Request; onConnect: () => void; variant?: "primary" | "secondary";
@@ -69,17 +71,21 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   useEffect(() => {
     if (step !== "submitted" || !review) return;
     let active = true;
+    let checking = false;
     const look = async () => {
+      if (checking) return;
+      checking = true;
       try {
         const result = await api<TransactionObservation>(`transactions/${review.hash}`);
         if (!active) return;
         setStatus(result);
-        if (result.status === "confirmed") setStep("confirmed");
+        if (result.status === "confirmed" && (!review.swap || result.execution?.state === "filled" || result.execution?.state === "returned")) setStep("confirmed");
         if (["rejected", "expired"].includes(result.status)) setStep("failed");
         if (result.status === "prepared") setStep("idle");
       } catch { /* The hash remains available while the indexer catches up. */ }
+      finally { checking = false; }
     };
-    const timer = window.setInterval(look, 4000);
+    const timer = window.setInterval(look, review.swap ? 10000 : 4000);
     void look();
     return () => { active = false; window.clearInterval(timer); };
   }, [step, review]);
@@ -97,18 +103,19 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   }
 
   return <>
-    <button className={`button ${variant}`} disabled={step === "building" || Boolean(app.demo) || app.host.readOnly} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
+    <button className={`button ${variant}`} disabled={(request.action === "swap" && !request.swap) || step === "building" || Boolean(app.demo) || app.host.readOnly} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
     {!review && <ErrorNotice message={error} />}
     {review && <Modal title={review.title} onClose={close} suspended={step === "signing" && reviewWallet?.id === SOCIAL_WALLET}>
-      <div className="journey" aria-label="Transaction progress">{["Review","Wallet","Pending","Receipt"].map((title,i)=><span key={title} className={i<=(step==="confirmed"?3:step==="broadcasting"||step==="submitted"||step==="failed"?2:step==="signing"?1:0)?"lit":""}>{title}</span>)}</div>
+      <div className="journey" aria-label="Transaction progress">{(review.swap ? ["Review","Wallet","Order","Payout"] : ["Review","Wallet","Pending","Receipt"]).map((title,i)=><span key={title} className={i<=(step==="confirmed"?3:step==="broadcasting"||step==="submitted"||step==="failed"?2:step==="signing"?1:0)?"lit":""}>{title}</span>)}</div>
       <ErrorNotice message={error} />
       {step === "broadcasting" || step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
-        {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={status?.status ?? "uncertain"} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Checking whether the transaction landed. Don’t submit again while confirmation is pending."}</p></>}
+        {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={review.swap && status?.status === "confirmed" ? "Order confirmed" : status?.status ?? "uncertain"} />{status?.swap && status.status === "confirmed" ? <SwapReceipt data={status} /> : <p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Checking whether the transaction landed. Don’t submit again while confirmation is pending."}</p>}</>}
         {status?.observation && <p className="small muted">Provider observation {status.observation}{status.observedAt ? " · " + new Date(status.observedAt).toLocaleTimeString() : ""}</p>}
         {status?.canRetry && <button className="button secondary" onClick={async () => { try { setStatus(await api<TransactionObservation>("transactions/retry", { hash: review.hash })); } catch (cause) { setError(walletMessage(cause)); } }}>Retry original signed transaction</button>}
         <div className="soft-panel stack"><strong>{step==="confirmed"?"Transaction receipt":"Transaction details"}</strong><span>{review.title}</span><span>Network fee · {formatAda(review.fee)}</span><code className="break">{review.hash}</code></div>
         <Explorer tx={review.hash} network={app.network} /><Link className="button secondary" href={`/transactions/${review.hash}`}>Track transaction <ArrowRight size={16} /></Link>
       </div> : <div className="stack">
+        {review.swap && <SwapAmounts swap={review.swap} />}
         <div className="row between"><span>Network fee</span><strong>{formatAda(review.fee)}</strong></div>
         {review.collateral && <div className="row between"><span>Plutus collateral</span><strong>{formatAda(review.collateral)}</strong></div>}
         <div className="row between"><span>Network</span><strong>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</strong></div>

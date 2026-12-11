@@ -125,6 +125,7 @@ export interface Quote {
 }
 
 export interface PreparedTransaction {
+  swap?: import("./swap").SwapReview;
   id: string;
   hash: string;
   cbor: string;
@@ -137,6 +138,8 @@ export interface PreparedTransaction {
 }
 
 export interface TransactionObservation {
+  swap?: import("./swap").SwapReview;
+  execution?: import("./swap").Execution;
   hash: string;
   status: string;
   observation?: string | null;

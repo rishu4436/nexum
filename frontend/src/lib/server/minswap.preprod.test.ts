@@ -1,0 +1,40 @@
+import { expect, it, vi } from "vitest";
+import { deserializeDatum, pubKeyAddress, serializeAddressObj, TxBuilder, type TxWallet } from "@meshsdk/core";
+import { getChain } from "./chain";
+import { buildSwap, execution, readPool } from "./minswap";
+import { calculate, MIN } from "../swap";
+
+vi.mock("server-only", () => ({}));
+
+// No signing or submission. Uses public history and synthetic inputs only to inspect unsigned bytes.
+it.skipIf(process.env.NEXUM_CHECK_POOL !== "1")("checks Demeter liquidity, both unsigned directions and a historical payout", async () => {
+  process.loadEnvFile(".env.local");
+  const chain = await getChain();
+  expect(chain.name).toBe("preprod");
+  const pool = await readPool(chain);
+  console.log("Verified pool", pool);
+  const owner = serializeAddressObj(pubKeyAddress("aa".repeat(28), "bb".repeat(28)), 0);
+  const wallet: TxWallet = { getChangeAddress: async () => owner, getNetworkId: async () => 0, getUtxos: async () => [{
+    input: { txHash: "cc".repeat(32), outputIndex: 1 }, output: { address: owner,
+      amount: [{unit: "lovelace", quantity: "100000000"}, {unit: MIN, quantity: "100000000"}] },
+  }] };
+  for (const from of ["tADA", "token"] as const) {
+    const quote = calculate(pool, from, 10000000n, 50)!;
+    const { built, selection } = await buildSwap(chain, wallet, owner, {
+      from, amount: "10000000", slippage: 50, asset: MIN, minimum: quote.minimum, pool: pool.ref,
+    });
+    const decoded = await new TxBuilder({ network: chain.network, provider: chain.provider }).fromCbor(built.tx, { knownUtxos: built.inputs });
+    const order = decoded.outputs.find(o => o.address === selection.address)!;
+    expect(order.value.lovelace).toBe(from === "tADA" ? 14000000n : 4000000n);
+    expect(order.value[MIN] ?? 0n).toBe(from === "tADA" ? 0n : 10000000n);
+    if (order.datum?.type !== "inline") throw new Error("Missing order");
+    const datum = deserializeDatum<{fields: {fields: {int?: bigint; constructor?: bigint}[]}[]}>(order.datum.data.content);
+    expect(datum.fields[6].fields[0].constructor).toBe(from === "tADA" ? 1n : 0n);
+    expect(datum.fields[6].fields[2].int).toBe(BigInt(quote.minimum));
+    console.log("Unsigned review", from, String(decoded.fee), quote.minimum);
+  }
+  const fill = await execution(chain, "a2f378982534e54b1249d4fc42034f77ed2a2cb29a0be30573700449c5cd73f2", 3,
+    "addr_test1xz7n46v3kk40ejh7tjnswk9ax65m97rj74lk6wsllg8twam60fa857n60fa857n60fa857n60fa857n60fa857n60faqgmrem2",
+    { asset: MIN, from: "token", amount: "50000000", minimum: "571978", expected: "586645", pool: "", expiry: 0, slippage: 0 });
+  expect(fill).toEqual({ state: "filled", received: "586645", tx: "480677f408006bb6a42be4d3f5c8b351791f47b3ad1c38ffe6b65311366a8ef0" });
+}, 90000);
