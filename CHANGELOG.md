@@ -4,6 +4,7 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Pin the Vercel configuration helper to patched Zod 4.6.7 in the frontend dependency tree.
 - Add embedded wallet controls for NuFi and connected Cardano wallets, including balances, positions, activity, receive QR and signer switching. Give Demo its own virtual wallet panel.
 - Add branded Magic Links, QR export, banner uploads, campaign-specific checkout pages and inline, popup and floating widgets with Studio previews.
 - Add creator analytics for visits, quotes, confirmed receipts, unique wallets and principal. Preserve Demo contributions across fresh tabs and reloads.
