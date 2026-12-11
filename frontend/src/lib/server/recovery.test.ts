@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { Transaction, TxCBOR } from "@meshsdk/core-cst";
+import { buildEd25519PrivateKeyFromSecretKey, HexBlob, Transaction, TxCBOR, VkeyWitness, vkeyWitnessSetFor } from "@meshsdk/core-cst";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const chain = vi.hoisted(() => ({
@@ -17,6 +17,7 @@ import type { Chain } from "./chain";
 
 process.env.NEXUM_DATA_DIR = mkdtempSync(join(tmpdir(), "nexum-recovery-"));
 const chainContext = chain as unknown as Chain;
+const legacyCbor = "84a50081825820" + "aa".repeat(32) + "0001800200031901900801a0f5f6";
 let next = 0;
 const hashFor = () => (++next).toString(16).padStart(64, "0");
 
@@ -70,6 +71,19 @@ describe("submissions with SQLite and a controlled provider", () => {
     expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain" });
     expect(intentById(intent.id)?.signed).toBe("84cafe");
     expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toHaveLength(1);
+  });
+
+  it("releases the project after a clean first-submit rejection and original hash lookup", async () => {
+    const txHash = Transaction.fromCbor(TxCBOR(legacyCbor)).getId();
+    const projectId = hashFor();
+    const id = saveIntent({ hash: txHash, network: "yaci", owner: "owner", action: "initialize", cbor: legacyCbor,
+      evidence: { projectId }, expires: Date.now() + 10_000, ledgerStart: 1, ledgerEnd: 400 })!;
+    const key = buildEd25519PrivateKeyFromSecretKey("01".repeat(32));
+    const witnesses = vkeyWitnessSetFor(legacyCbor, [new VkeyWitness(key.toPublic().hex(), key.sign(HexBlob(txHash)).hex())]);
+    chain.provider.submitTx.mockRejectedValue({ status: 400, message: "FeeTooSmallUTxO" });
+    expect(await submitTransaction({ id, witnesses })).toMatchObject({ status: "rejected" });
+    expect(chain.provider.get).toHaveBeenCalledWith("txs/" + txHash);
+    expect(pendingProjectIntents(projectId, "initialize")).toHaveLength(0);
   });
 
   it("preserves long contradictory errors and a hash indexed ahead of its outputs past the ledger margin", async () => {
@@ -211,7 +225,7 @@ it("migrates an alpha.2 database in place without losing projects, sessions, cre
 });
 
 it("recovers finite validity slots from legacy reviewed bytes without changing the body", () => {
-  const signedShape = "84a50081825820" + "aa".repeat(32) + "0001800200031901900801a0f5f6";
+  const signedShape = legacyCbor;
   const transaction = Transaction.fromCbor(TxCBOR(signedShape));
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE transactions (

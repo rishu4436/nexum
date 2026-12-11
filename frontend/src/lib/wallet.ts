@@ -57,15 +57,20 @@ export function normalizePaymentAddress(value: string) {
   return { address: bech32.encode("addr_test", bech32.toWords(bytes), 130), addressHex: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") };
 }
 
-let socialSdk: Promise<typeof import("@nufi/dapp-client-core").default> | undefined;
+let socialSdk: typeof import("@nufi/dapp-client-core").default | undefined;
 let socialAttempt = 0;
 
-async function loadSocialWallet() {
-  socialSdk ??= Promise.all([import("@nufi/dapp-client-core"), import("@nufi/dapp-client-cardano")]).then(([{ default: sdk }, { initNufiDappCardanoSdk }]) => {
+async function loadSocialWallet(signal?: AbortSignal) {
+  if (socialSdk) return socialSdk;
+  const [{ default: sdk }, { initNufiDappCardanoSdk }] = await Promise.all([
+    import("@nufi/dapp-client-core"), import("@nufi/dapp-client-cardano"),
+  ]);
+  signal?.throwIfAborted();
+  if (!socialSdk) {
     sdk.init(NUFI_PREPROD_ORIGIN, { responsive: true, zIndex: 100 });
     initNufiDappCardanoSdk(sdk, "sso", { provider: "google" });
-    return sdk;
-  }).catch((error) => { socialSdk = undefined; throw error; });
+    socialSdk = sdk;
+  }
   return socialSdk;
 }
 
@@ -73,7 +78,7 @@ export async function walletEntry(id: string, network: ChainName, socialEnabled:
   if (id === SOCIAL_WALLET) {
     if (network !== "preprod" || !socialEnabled) throw new Error("NuFi Google onboarding is unavailable on this network");
     if (restore) return;
-    await loadSocialWallet();
+    await loadSocialWallet(signal);
   }
   for (let attempt = 0; attempt < 12; attempt++) {
     signal?.throwIfAborted();
@@ -93,7 +98,9 @@ export async function connectSocialWallet(network: ChainName, enabled: boolean, 
   const signal = cancelled ? AbortSignal.any([cancelled, timeout.signal]) : timeout.signal;
   signal.throwIfAborted();
   const hideCancelledWidget = () => {
-    void socialSdk?.then((sdk) => sdk.getWidgetApi()).then((widget) => {
+    const sdk = socialSdk;
+    if (!sdk) return;
+    void Promise.resolve().then(() => sdk.getWidgetApi()).then((widget) => {
       if (signal.aborted && attempt === socialAttempt) widget.hideWidget();
     }).catch(() => {});
   };
@@ -122,7 +129,9 @@ export async function connectSocialWallet(network: ChainName, enabled: boolean, 
 
 export async function releaseSocialWallet() {
   if (!socialSdk) return;
-  const widget = await (await socialSdk).getWidgetApi();
+  const attempt = ++socialAttempt;
+  const widget = await socialSdk.getWidgetApi();
+  if (attempt !== socialAttempt) return;
   try {
     widget.signOut();
     widget.hideWidget();
