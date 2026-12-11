@@ -9,15 +9,13 @@ import {
 import { DemeterProvider, validDemeterKey } from "./demeter.js";
 import { resolveYaciNetwork } from "./network.js";
 
-export { DemeterProvider, validDemeterKey } from "./demeter.js";
-
 import { GiftCardContract } from "./contract.js";
 import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
 // Settings deployment, and wiring up a provider + wallet. Importing this in a
 // browser bundle would pull in `node:fs` (via dotenv); frontends import the
-// package root ("." → ./contract + ./settings), which already carries the
+// package root ("." â†’ ./contract + ./settings), which already carries the
 // bundled blueprint, and build their own BrowserWallet.
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
@@ -25,12 +23,12 @@ export type Network = keyof typeof NETWORK_IDS;
 
 // How this project reaches the chain. The choice is driven entirely by the
 // shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
+// seam â€” this code never names the tool that wrote it:
 //
-//   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
+//   â€¢ INDEXER_URL set â†’ a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
+//   â€¢ INDEXER_URL absent â†’ Demeter's Blockfrost-compatible API, which needs
 //     DEMETER_API_KEY.
 export type ChainProvider = DemeterProvider | YaciProvider;
 

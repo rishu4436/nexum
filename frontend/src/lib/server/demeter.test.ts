@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { once } from "node:events";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DemeterProvider } from "nexum-off-chain/node";
+import { DemeterProvider } from "nexum-off-chain/demeter";
 
 const key = "fixture-demeter-port";
 const hash = "a".repeat(64);

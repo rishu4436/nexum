@@ -7,7 +7,7 @@ import {
 import {
   ProtectedSale, readTeamVesting, resolveYaciNetwork, teamVestingAddress, teamVestingProgress,
 } from "nexum-off-chain";
-import { DemeterProvider, validDemeterKey } from "nexum-off-chain/node";
+import { DemeterProvider, validDemeterKey } from "nexum-off-chain/demeter";
 
 import { chainName, formatAda, formatUnits, parseLaunchId, statusAt, type BeneficiaryVesting, type ChainName, type Launch, type PassportClaim } from "../domain";
 import { indexedSpend, spendLookup, spendRedeemer } from "./chain-evidence";
