@@ -6,6 +6,8 @@ import Link from "next/link";
 import { ArrowRight, Check, CircleHelp, LockKeyhole, ShieldCheck, Timer, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { recordEvent } from "./campaign";
+import { campaignId } from "@/lib/distribution";
 import { demoContribute } from "@/lib/demo";
 import { formatAda, formatUnits, quoteLaunch, shortId, type Launch, type PreparedTransaction, type Quote, type TransactionObservation } from "@/lib/domain";
 import { SOCIAL_WALLET, walletMessage, type WalletSession } from "@/lib/wallet";
@@ -151,13 +153,14 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
     try {
       const result = launch.network === "demo" ? quoteLaunch(launch, lots, Date.now()) : await api<Quote>(`quotes?sale=${encodeURIComponent(launch.id)}&lots=${encodeURIComponent(lots)}`);
       setReviewed(result);
+      recordEvent(launch,campaign,"quote");
     } catch (cause) { setError(walletMessage(cause)); }
     finally { setLoading(false); }
   }
 
   function simulate() {
     if (!app.demo || !reviewed) { app.enterDemo(); return; }
-    try { app.setDemo(demoContribute(app.demo, launch, reviewed.lots, Date.now(), `demo-${crypto.randomUUID()}`)); setSuccess(true); setReviewed(null); }
+    try { app.setDemo(demoContribute(app.demo, launch, reviewed.lots, Date.now(), `demo-${crypto.randomUUID()}`,campaignId(campaign))); setSuccess(true); setReviewed(null); }
     catch (cause) { setError(walletMessage(cause)); }
   }
 

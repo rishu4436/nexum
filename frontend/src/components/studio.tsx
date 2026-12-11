@@ -10,7 +10,9 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { QRCodeCanvas } from "qrcode.react";
+import { Distribution, CreatorStats, DemoTools } from "./creator";
+import type {Totals} from "@/lib/distribution";
+import type {Launch} from "@/lib/domain";
 
 import { publicMetadata } from "@/lib/markets";
 import { description, formatAda, formatUnits, parseAda, saleTerms, shortId, vestingTerms, type ChainName, type ProjectDescription, type SaleTerms, type VestingTerms } from "@/lib/domain";
@@ -23,7 +25,7 @@ type Campaign = { id: string; name: string; channel: string; starts: number; end
 type Project = {
   id: string; owner: string; network: ChainName; metadata: ProjectDescription; terms: SaleTerms; vesting: VestingTerms | null;
   launchId: string | null; mintTx: string | null; vestingTx: string | null; published: boolean;
-  campaigns: Campaign[]; credits: { buyer: string; campaign: string; principal: string; points: number; hash: string }[];
+  stats?:Totals[]; campaigns: Campaign[]; credits: { buyer: string; campaign: string; principal: string; points: number; hash: string }[];
 };
 type StudioData = { projects: Project[]; transactions: { hash: string; action: string; status: string; projectId?: string }[] };
 
@@ -77,22 +79,17 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
 
   return <div className="creator-layout"><aside className="creator-menu" aria-label="Studio navigation"><div className="creator-menu-title"><span className="signal-icon violet"><Gauge size={17} /></span><div><strong>Creator Studio</strong><small>Founder workspace</small></div></div>
     <nav>{studioNav.map(({ id, label, icon: Icon }) => <Link key={id} href={id ? `/studio/${id}` : "/studio"} aria-current={section === id ? "page" : undefined}><Icon size={17} />{label}</Link>)}</nav>
-    <Link href="/" className="back-to-app"><ArrowLeft size={15} /> Back to App</Link></aside><div className="creator-main">{content}</div></div>;
+    <Link href="/" className="back-to-app"><ArrowLeft size={15} /> Back to App</Link></aside><div className="creator-main">{!section&&<div className="creator-shortcuts">{[["campaigns","Campaigns","Organize your audience"],["distribution","Magic Links & widgets","Design your checkout"],["analytics","Analytics","Measure contributions"]].map(([id,title,copy])=><Link key={id} href={"/studio/"+id}><ArrowRight size={16}/><strong>{title}</strong><small>{copy}</small></Link>)}</div>}{content}</div></div>;
 }
 
 function DemoStudio({section}: {section:string}) {
   const app=useApp();
   const [selected,setSelected]=useState("demo-arc");
-  const [theme,setTheme]=useState("dark");
-  const [width,setWidth]=useState(320);
-  const [campaign,setCampaign]=useState("");
-  const [origin,setOrigin]=useState("");
-  useEffect(()=>{setOrigin(location.origin);setSelected(sessionStorage.getItem("nexum.demo.sale")||"demo-arc");setCampaign(sessionStorage.getItem("nexum.demo.channel")||"")},[]);
+
+  useEffect(()=>{setSelected(sessionStorage.getItem("nexum.demo.sale")||"demo-arc")},[]);
   const sale=app.launches.find(s=>s.id===selected)??app.launches[0];
   if(!sale) return null;
   const receipts=app.demo?.positions.filter(p=>p.launchId===sale.id)??[];
-  const params=new URLSearchParams({demo:"1",network:"demo",theme});
-  if(campaign) params.set("campaign",campaign);
   return <><Heading title={studioNav.find(n=>n.id===section && section)?.label||"Creator Studio"} subtitle="Practice with virtual sales. No wallet, mint or real payout."><Link className="button primary" href="/studio/new"><Plus size={16}/>New project</Link></Heading>
   {["","projects","launches"].includes(section)?<>
     <div className="three-grid"><Metric label="Sample launches" value={String(app.launches.length)}/><Metric label="Contributions" value={String(app.demo?.positions.length)}/><Metric label="Network" value="Simulation"/></div>
@@ -100,11 +97,7 @@ function DemoStudio({section}: {section:string}) {
   </>:<div className="stack"><label className="field">Sample launch<select value={selected} onChange={e=>{setSelected(e.target.value);sessionStorage.setItem("nexum.demo.sale",e.target.value)}}>{app.launches.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
     {section==="vesting" && <section className="panel stack"><h2>Example release schedule</h2><p>Illustrative allocation of 1,000 {sale.symbol} to a separate beneficiary. No lock is funded.</p>{[0,25,50,75,100].map(v=><div key={v} className="stack tight"><div className="row between"><span>Day {v*4/25}</span><strong>{v*10} units vested</strong></div><div className="progress"><span style={{width:v+"%"}}/></div></div>)}</section>}
     {section==="treasury" && <section className="panel stack"><h2>Demo treasury</h2><p>Only successful claims release principal.</p><Metric label="Settled principal from your simulations" value={formatAda(receipts.filter(p=>p.status==="claimed").reduce((a,p)=>a+BigInt(p.principal),0n))}/></section>}
-    {section==="analytics" && <div className="three-grid">{["locked","claimed","refunded"].map(status=><Metric key={status} label={"Your "+status+" positions"} value={String(receipts.filter(p=>p.status===status).length)}/>)}</div>}
-    {section==="campaigns" && <section className="panel stack"><h2>Campaign link</h2><label className="field">Campaign ID<input value={campaign} placeholder="community-launch" maxLength={48} onChange={e=>setCampaign(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,""))}/></label><p>Try a labeled link in this tab. Demo does not credit rewards.</p>{/^[a-z0-9][a-z0-9-]{1,47}$/.test(campaign)&&<Link href="/studio/distribution" className="button primary" onClick={()=>sessionStorage.setItem("nexum.demo.channel",campaign)}>Preview campaign</Link>}</section>}
-    {section==="distribution" && <section className="panel stack"><h2>Preview widget</h2><div className="row wrap"><select aria-label="Theme" value={theme} onChange={e=>setTheme(e.target.value)}>{["dark","light","auto"].map(t=><option key={t}>{t}</option>)}</select>{[320,480].map(w=><button key={w} className="button secondary" onClick={()=>setWidth(w)} aria-pressed={width===w}>{w} px</button>)}</div>
-      <label className="field">Demo link<input readOnly value={origin+"/buy/"+sale.id+"?"+params}/></label>
-      <iframe className="widget-frame" style={{width}} title="Demo widget" src={"/embed/"+sale.id+"?"+params}/><Link className="text-link" href="/docs/widget">Integration guide →</Link></section>}
+    {["campaigns","analytics","distribution"].includes(section)&&<DemoTools key={sale.id} sale={sale} section={section}/>}
     </div>}
   </>;
 }
@@ -248,7 +241,7 @@ function ProjectDetail({ project, transactions, onConnect }: { project: Project;
       {project.vesting && <Step title="Lock team vesting" detail={`${formatUnits(project.vesting.units)} units. Recovery after ${new Date(project.vesting.recoveryAt).toLocaleString()}.`}>{project.vestingTx ? <Explorer tx={project.vestingTx} network={project.network} /> : pending("vesting-lock") ? <Link className="button secondary" href={`/transactions/${pending("vesting-lock")!.hash}`}>Track vesting</Link> : project.mintTx ? <TransactionAction label="Review lock" request={{ action: "vesting-lock", projectId: project.id }} onConnect={onConnect} /> : <span className="muted">Awaiting mint</span>}</Step>}
       <Step title="Publish launch and Passport" detail="Profile information is declared. Supply, price, and state come from chain data.">{project.published && project.launchId ? <Link className="button secondary" href={`/launches/${project.launchId}`}>Open public launch <ArrowRight size={15} /></Link> : <button className="button primary" disabled={!project.mintTx || Boolean(project.vesting && !project.vestingTx) || busy} onClick={publish}>{busy ? "Verifying evidence…" : "Publish launch"}</button>}</Step>
     </section>
-    {project.launchId && <section className="section"><Distribution project={project} /></section>}
+    {project.launchId && <section className="section"><Link href="/studio/distribution" className="button secondary" onClick={()=>sessionStorage.setItem("nexum.studio.project",project.id)}>Design Magic Link & widget ↗</Link></section>}
   </>;
 }
 
@@ -261,14 +254,14 @@ function StudioTools({ section, projects, onConnect }: { section: string; projec
   useEffect(()=>{setSelected(sessionStorage.getItem("nexum.studio.project")||"")},[]);
   const current = projects.find((project) => project.id === selected) ?? projects[0];
   const app = useApp();
-  const launch = useData<{ outstanding: string; inventory: string; raisedLots: string; lotLovelace: string; status: string; claims: { label: string; value: string; detail: string }[] }>(current?.launchId ? `launches/${current.launchId}` : null, app.revision);
+  const launch = useData<Launch>(current?.launchId ? `launches/${current.launchId}` : null, app.revision);
   const names: Record<string, string> = { distribution: "Distribution", campaigns: "Campaigns", vesting: "Team vesting", treasury: "Treasury", analytics: "Analytics" };
   return <><Heading title={names[section]} subtitle="Review information for the selected project." />
     {!current ? <Empty title="No projects" description="Create a draft or initialize a sale to use this workspace."><Link className="button primary" href="/studio/new">New project</Link></Empty> : <>
       <label className="field project-select">Project<select value={current.id} onChange={(event) => {setSelected(event.target.value);sessionStorage.setItem("nexum.studio.project",event.target.value)}}>{projects.map((item) => <option value={item.id} key={item.id}>{item.metadata.name}</option>)}</select></label>
-      {section === "distribution" && <Distribution key={current.id} project={current} />}
+      {section === "distribution" && (!current.published || !current.launchId ? <Empty title="Distribution opens after publishing" description="Publish a protected launch to create your Magic Link."/> : launch.data ? <Distribution key={current.id} sale={launch.data} channels={current.campaigns} projectId={current.id}/> : <p>{launch.error||"Reading launch…"}</p>)}
       {section === "campaigns" && <Campaigns project={current} />}
-      {section === "analytics" && <Analytics project={current} />}
+      {section === "analytics" && <CreatorStats channels={current.campaigns} rows={current.stats??[]} />}
       {section === "vesting" && <section className="panel stack"><h2>Vesting schedule</h2><ErrorNotice message={launch.error} />{current.vesting ? <><div className="data-grid"><div><small>Allocation</small><strong>{formatUnits(current.vesting.units)} units</strong></div><div><small>Fully vested</small><strong>{new Date(current.vesting.endsAt).toLocaleString()}</strong></div><div><small>Recovery opens</small><strong>{new Date(current.vesting.recoveryAt).toLocaleString()}</strong></div></div><p>{launch.data?.claims.find((claim) => claim.label === "Team vesting")?.detail ?? "Publish on-chain evidence by confirming the lock from the project page."}</p>
         {current.vestingTx && current.launchId && <div className="row wrap"><TransactionAction onConnect={onConnect} label="Review vested claim" request={{ action: "vesting-claim", saleId: current.launchId }} /><TransactionAction onConnect={onConnect} label="Review locker recovery" request={{ action: "vesting-recover", saleId: current.launchId }} variant="secondary" /></div>}</> : <p>This project has no team vesting schedule.</p>}</section>}
       {section === "treasury" && <section className="panel stack"><h2>Treasury account</h2><code className="break">{current.terms.treasury}</code><ErrorNotice message={launch.error} />
@@ -292,37 +285,8 @@ function Campaigns({ project }: { project: Project }) {
     } catch (cause) { setError(message(cause)); }
     finally { setBusy(false); }
   }
-  return <section className="panel stack"><h2>Campaigns</h2><ErrorNotice message={error} />{project.campaigns.map((campaign) => <div className="position row between" key={campaign.id}><div className="stack tight"><strong>{campaign.name}</strong><small>{campaign.channel} · Ends {new Date(campaign.ends).toLocaleString()}</small></div><span>{campaign.points} points</span></div>)}
+  return <section className="panel stack"><h2>Campaigns</h2><ErrorNotice message={error} />{project.campaigns.map((campaign) => <div className="position row between" key={campaign.id}><div className="stack tight"><strong>{campaign.name}</strong><small>{campaign.channel} · Ends {new Date(campaign.ends).toLocaleString()}</small></div><span>{campaign.points} points</span><Link className="text-link" href={"/studio/distribution?campaign="+campaign.id} onClick={()=>sessionStorage.setItem("nexum.studio.project",project.id)}>Design checkout ↗</Link></div>)}
     {project.published ? <form className="stack" onSubmit={create}><div className="two-grid"><label className="field">Campaign name<input name="name" required maxLength={70} /></label><label className="field">Channel<input name="channel" required maxLength={40} /></label><label className="field">End time<input name="end" type="datetime-local" required /></label><label className="field">Points per confirmed receipt<input name="points" type="number" min={0} max={1000} defaultValue={10} required /></label></div><button className="button primary" disabled={busy}><Plus size={16} /> Create campaign</button></form> : <p>Publish the launch to create campaigns.</p>}
-  </section>;
-}
-
-function Analytics({ project }: { project: Project }) {
-  const receipts = project.credits;
-  return <div className="stack"><div className="three-grid"><Metric label="Attributed receipts" value={String(receipts.length)} /><Metric label="Observed wallets" value={String(new Set(receipts.map((credit) => credit.buyer)).size)} /><Metric label="Attributed principal" value={formatAda(receipts.reduce((sum, credit) => sum + BigInt(credit.principal), 0n))} /></div>
-    <section className="panel stack"><h2>Campaign breakdown</h2><p>Counts are confirmed contribution receipts linked to a campaign. They measure wallets and escrowed principal.</p>{project.campaigns.length ? <div className="table-scroll"><table><thead><tr><th>Campaign</th><th>Channel</th><th>Receipts</th><th>Points</th></tr></thead><tbody>{project.campaigns.map((campaign) => { const rows = receipts.filter((credit) => credit.campaign === campaign.id); return <tr key={campaign.id}><td>{campaign.name}</td><td>{campaign.channel}</td><td>{rows.length}</td><td>{rows.reduce((sum, row) => sum + row.points, 0)}</td></tr>; })}</tbody></table></div> : <p>No campaign attribution yet.</p>}</section></div>;
-}
-
-function Distribution({ project }: { project: Project }) {
-  const [origin, setOrigin] = useState("");
-  const [theme, setTheme] = useState("dark");
-  const [campaign, setCampaign] = useState("");
-  const [width,setWidth]=useState(320);
-  const [copied, setCopied] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
-  if (!project.published || !project.launchId) return <Empty title="Distribution opens after publishing" description="Publish this launch to generate its first-party checkout and widget." />;
-  const settings = new URLSearchParams({network:project.network,theme,...(campaign && {campaign})});
-  const magic = `${origin}/buy/${project.launchId}${campaign ? `?campaign=${campaign}` : ""}`;
-  const snippet = `<script src="${origin}/sdk/v1/nexum.js" defer></script>\n<nexum-widget sale="${project.launchId}" network="${project.network}" theme="${theme}"${campaign ? ` campaign="${campaign}"` : ""}></nexum-widget>`;
-  async function copy(value: string, type: string) {
-    try { await navigator.clipboard.writeText(value); setCopied(type); }
-    catch { setCopied("unavailable"); }
-  }
-  return <section className="panel stack"><div className="row between"><div className="row"><CodeXml size={20} className="accent" /><h2>Share the launch</h2></div><Link className="text-link" href="/docs/widget">Widget docs <ArrowRight size={15} /></Link></div>
-    <div className="two-grid"><label className="field">Widget theme<select value={theme} onChange={(event) => setTheme(event.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="auto">System</option></select></label><label className="field">Campaign<select value={campaign} onChange={(event) => setCampaign(event.target.value)}><option value="">Direct</option>{project.campaigns.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label></div>
-    <div className="row wrap">{[320,480].map(w=><button key={w} className="button secondary" aria-pressed={width===w} onClick={()=>setWidth(w)}>{w} px</button>)}</div>
-    <iframe title="Widget preview" className="widget-frame" style={{width}} src={"/embed/"+project.launchId+"?"+settings}/>
-    <div className="distribution-link"><div className="stack"><label className="field">Magic Link<input readOnly value={magic} /></label><button className="button secondary" onClick={() => copy(magic, "link")}><Copy size={15} /> {copied === "link" ? "Copied" : "Copy Magic Link"}</button></div>{origin && <QRCodeCanvas value={magic} size={98} marginSize={3} title="Magic Link QR code" />}</div><label className="field">Embed snippet<textarea className="code-input" readOnly value={snippet} /></label><div className="row wrap"><button className="button secondary" onClick={() => copy(snippet, "snippet")}><Copy size={15} /> {copied === "snippet" ? "Copied" : "Copy snippet"}</button><a className="button primary" href={`/embed/${project.launchId}?${settings}`} target="_blank" rel="noreferrer">Preview widget <SquareArrowOutUpRight size={15} /></a></div>{copied === "unavailable" && <ErrorNotice message="Clipboard access is unavailable. Select the link or snippet to copy it." />}
   </section>;
 }
 
@@ -330,6 +294,6 @@ export function WidgetDocs() {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const app=useApp();
-  return <><Heading title="Widget SDK" subtitle="Display an authenticated sale on an external website and hand off signing to NEXUM." /><div className="two-grid"><section className="panel stack"><div className="row"><CodeXml size={20} className="accent" /><h2>HTML embed</h2></div><pre>{`<script src="${origin || "https://your-nexum-origin"}/sdk/v1/nexum.js" defer></script>\n<nexum-widget sale="${app.demo?"demo-arc":"PUBLIC_LAUNCH_ID"}" network="${app.demo?"demo":app.network}" theme="dark"></nexum-widget>`}</pre><p>Set the launch ID and use dark, light, or auto theme. Add an active campaign ID for receipt-based attribution.</p></section><section className="panel stack"><div className="row"><BookOpen size={20} className="accent" /><h2>JavaScript and React</h2></div><pre>{`const widget = NexumWidget.mount(container, {\n  sale: launchId, network: "${app.demo?"demo":app.network}", mode: "inline"\n});\nwidget.destroy();`}</pre><p>In React, mount inside an effect and return <code>widget.destroy</code> from the cleanup. Review and signing open at NEXUM in a first-party tab.</p><a className="text-link" href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Repository <SquareArrowOutUpRight size={14} /></a></section></div>
-    <section className="section panel stack"><h2>Before sharing</h2><p>Allow your exact HTTPS site origin in NEXUM_EMBED_ORIGINS at build time. A blocked frame usually means the scheme, host or port does not match.</p><p>Open both Passport and checkout in fresh tabs. Verify the network, campaign and lot count. If popups are blocked, use the same-tab link inside the widget.</p><p>Link visits do not confirm a contribution. Verify the indexed receipt in Studio analytics. Never request wallet signatures inside the external page.</p></section></>;
+  return <><Heading title="Widget SDK" subtitle="Display an authenticated sale on an external website and hand off signing to NEXUM." /><div className="two-grid"><section className="panel stack"><div className="row"><CodeXml size={20} className="accent" /><h2>HTML embed</h2></div><pre>{`<script src="${origin || "https://your-nexum-origin"}/sdk/v1/nexum.js" defer></script>\n<nexum-widget sale="${app.demo?"demo-arc":"PUBLIC_LAUNCH_ID"}" network="${app.demo?"demo":app.network}" theme="dark"></nexum-widget>`}</pre><p>Choose inline, modal or floating mode. Use corner="left" or "right" and icon="solid", "ring" or "outline" for floating buttons. Studio generates the campaign, accent, network and default amount for you.</p></section><section className="panel stack"><div className="row"><BookOpen size={20} className="accent" /><h2>JavaScript and React</h2></div><pre>{`const widget = NexumWidget.mount(container, {\n  sale: launchId, network: "${app.demo?"demo":app.network}", mode: "inline"\n});\nwidget.open();\nwidget.close();\nwidget.destroy();`}</pre><p>In React, mount inside an effect and return <code>widget.destroy</code> from the cleanup. Review and signing open at NEXUM in a first-party tab.</p><a className="text-link" href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Repository <SquareArrowOutUpRight size={14} /></a></section></div>
+    <section className="section panel stack"><h2>Before sharing</h2><p>Save the exact HTTPS website origin in the checkout designer, or configure NEXUM_EMBED_ORIGINS at build time. Use the full checkout link if embedding is blocked. A blocked frame usually means the scheme, host or port does not match.</p><p>Open both Passport and checkout in fresh tabs. Verify the network, campaign and lot count. If popups are blocked, use the same-tab link inside the widget.</p><p>Link visits do not confirm a contribution. Verify the indexed receipt in Studio analytics. Never request wallet signatures inside the external page.</p></section></>;
 }

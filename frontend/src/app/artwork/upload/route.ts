@@ -26,8 +26,8 @@ export async function POST(request:NextRequest){
     ensureSameOrigin(request);
     rateLimit(request,"studio-logos",12);
     if(!await founder(request))throw new HttpError(401,"Verify your founder wallet in Studio before uploading.");
-    const {image}=z.object({image:z.string().max(440000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/)}).parse(await readInput(request));
-    const bytes=await normaliseLogo(Buffer.from(image.slice(image.indexOf(",")+1),"base64")).catch(()=>{throw new HttpError(400,"Invalid token logo.");});
+    const {image,wallpaper}=z.object({wallpaper:z.boolean().optional(),image:z.string().max(490000).regex(/^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+=*$/)}).parse(await readInput(request));
+    const bytes=await normaliseLogo(Buffer.from(image.slice(image.indexOf(",")+1),"base64"),wallpaper).catch(()=>{throw new HttpError(400,"Invalid token logo.");});
     return json({id:await storeLogo(bytes)},201);
   }catch(error){return failure(error);}
 }

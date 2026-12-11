@@ -8,7 +8,7 @@ interface DemoState {
   lastSwap?: { symbol:string; paid:string; received:string; time:number };
   startedAt: number;
   balance: string;
-  positions: Position[];
+  positions: (Position & {campaign?:string})[];
   extra: Record<string, string>;
   tokens: Record<string, string>;
 }
@@ -41,13 +41,13 @@ export function readDemoLaunches(state: DemoState): Launch[] {
   }));
 }
 
-export function demoContribute(state: DemoState, sale: Launch, lots: string, now: number, receipt: string): DemoState {
+export function demoContribute(state: DemoState, sale: Launch, lots: string, now: number, receipt: string, campaign?:string): DemoState {
   const quote = quoteLaunch(sale, lots, now);
   const remaining = BigInt(state.balance) - BigInt(quote.principal) - BigInt(quote.deposit);
   if (remaining < 0n) throw new Error("Virtual balance is too low");
   return {
     ...state, balance: remaining.toString(),
-    positions: [...state.positions, { launchId: sale.id, receipt, buyer: "Demo wallet", lots, principal: quote.principal, status: "locked" }],
+    positions: [...state.positions, { launchId: sale.id, receipt, ...(campaign?{campaign}:{}), buyer: "Demo wallet", lots, principal: quote.principal, status: "locked" }],
     extra: { ...state.extra, [sale.id]: (BigInt(state.extra[sale.id] ?? "0") + BigInt(lots)).toString() },
   };
 }

@@ -4,6 +4,8 @@ import { checkSignature, Ed25519PublicKey, getPublicKeyFromCoseKey } from "@mesh
 import { z } from "zod";
 
 import { assetId, chainName, description, hash, launchId, paymentAddress, positive, quoteLaunch, saleTerms, vestingTerms, type Launch } from "@/lib/domain";
+import { campaignBelongs, campaignStats, designFor, noteVisit, projectForLaunch, saveDesign } from "@/lib/server/db";
+import { designInput, visitInput, campaignId } from "@/lib/distribution";
 import { hostSettings } from "@/lib/host";
 import { beneficiaryVesting, configuredNetwork, getChain, providerConfigured, readLaunch, saleAt } from "@/lib/server/chain";
 import {
@@ -63,6 +65,13 @@ export async function GET(request: NextRequest, context: Context) {
       const launch = await readLaunch(await getChain(), launchId.parse(id));
       if (section === "passport") return json({ id: launch.id, network: launch.network, claims: launch.claims, observedAt: launch.observedAt });
       return json(launch);
+    }
+    if(route==="branding"){
+      rateLimit(request,"public-branding",120);
+      const project=projectForLaunch(launchId.parse(id));
+      const campaign=campaignId(request.nextUrl.searchParams.get("campaign")??"");
+      if(!project || project.network!==network || !campaignBelongs(project.id,campaign))throw new HttpError(404,"No published design for this launch.");
+      return json({design:designFor(project.id,campaign)});
     }
     if (route === "quotes") {
       const chain = await getChain();
@@ -129,7 +138,7 @@ export async function GET(request: NextRequest, context: Context) {
       const chain = pending.length ? await getChain().catch(() => null) : null;
       if (chain) await Promise.allSettled(pending.map((intent) => confirmTransaction(chain, intent)));
       const projects = ownedProjects(user);
-      return json({ projects: projects.map((project) => ({ ...project, campaigns: projectCampaigns(project.id), credits: creditsForProject(project.id) })),
+      return json({ projects: projects.map((project) => ({ ...project, stats:project.launchId?campaignStats(project.id,project.launchId):[], campaigns: projectCampaigns(project.id), credits: creditsForProject(project.id) })),
         transactions: userIntents(user.address, network).map(({ hash, action, status, evidence }) => ({ hash, action, status, projectId: evidence.projectId })) });
     }
     throw new HttpError(404, "Unknown API route");
@@ -148,6 +157,14 @@ export async function POST(request: NextRequest, context: Context) {
     if (host.readOnly && route !== "assistant") throw new HttpError(503, "Preprod wallet actions are unavailable on this site.");
     ensureSameOrigin(request);
     const input = await readInput(request);
+    if(route==="visits"){
+      rateLimit(request,"campaign-visits",40);
+      const project=projectForLaunch(launchId.parse(id));
+      const event=visitInput.parse(input);
+      if(!project || project.network!==configuredNetwork() || !campaignBelongs(project.id,event.campaign))throw new HttpError(404,"Unknown campaign");
+      noteVisit(project.id,event.campaign,event.session,event.event==="quote");
+      return json({ok:true});
+    }
     if (route === "auth") {
       rateLimit(request, "wallet-auth", 16);
       if (id === "challenge") {
@@ -199,6 +216,13 @@ export async function POST(request: NextRequest, context: Context) {
       }
       const project = readProject(z.uuid().parse(id));
       if (!project || project.owner !== owner.address || project.network !== owner.network) throw new HttpError(404, "Project was not found for this wallet");
+      if(section==="design"){
+        const {campaign,design}=designInput.parse(input);
+        if(!project.published || !project.launchId || !campaignBelongs(project.id,campaign))throw new HttpError(409,"Select a published project and its campaign.");
+        if(BigInt(design.lots)>BigInt(project.terms.capLots))throw new HttpError(400,"Default lots exceed sale capacity.");
+        saveDesign(project.id,campaign,design);
+        return json({design});
+      }
       if (section === "metadata") {
         editMetadata(project.id, description.parse(input));
         return json(readProject(project.id));

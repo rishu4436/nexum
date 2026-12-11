@@ -46,7 +46,7 @@ interface AppState {
   network: ChainName;
   demo: DemoState | null;
   setDemo: (demo: DemoState | null) => void;
-  enterDemo: () => void;
+  demoLoaded: boolean; enterDemo: () => void;
   launches: Launch[];
   availability: string;
   loading: boolean;
@@ -54,7 +54,8 @@ interface AppState {
   wallet: WalletSession | null;
   walletNotice: string;
   connect: (id: string, signal?: AbortSignal) => Promise<void>;
-  disconnect: () => Promise<void>;
+  accounts: Pick<WalletSession,"address"|"network"|"label"|"id">[];
+  disconnect: (switching?:boolean) => Promise<void>;
   refresh: () => void;
   revision: number;
 }
@@ -66,8 +67,10 @@ const LIVE_TAB_KEY = "nexum.live-tab.v1";
 export function AppProvider({ children, host, demoStart }: { children: ReactNode; host: HostSettings; demoStart: number }) {
   const [revision, setRevision] = useState(0);
   const [storedDemo, setDemoState] = useState<DemoState | null>(() => host.mode === "demo" ? newDemo(demoStart) : null);
+  const [demoLoaded, setDemoLoaded] = useState(false);
   const [liveTab, setLiveTab] = useState(false);
   const [wallet, setWallet] = useState<WalletSession | null>(null);
+  const [accounts,remember]=useState<AppState["accounts"]>([]);
   const [walletNotice, setWalletNotice] = useState("");
   const activeWallet = useRef<WalletSession | null>(null);
   const generation = useRef(0);
@@ -76,7 +79,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const [, view, id] = pathname.split("/");
   const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
   const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
-  const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : host.mode === "live" && !host.readOnly && pathname === "/trade" ? "exchange/health" : "health");
+  const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : host.mode === "live" && !host.readOnly ? "exchange/health" : "health");
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision, "refresh-and-error");
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
@@ -88,7 +91,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
         const parsed = JSON.parse(raw) as DemoState;
         if (typeof parsed.startedAt === "number" && /^\d+$/.test(parsed.balance) && Array.isArray(parsed.positions) && parsed.extra && parsed.tokens) setDemoState(parsed);
       }
-    } catch { localStorage.removeItem(DEMO_KEY); }
+    } catch { localStorage.removeItem(DEMO_KEY); } finally { setDemoLoaded(true); }
   }, [host.mode]);
 
   useEffect(() => {
@@ -108,7 +111,18 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     else localStorage.removeItem(DEMO_KEY);
   }, [host.mode]);
 
-  const disconnect = useCallback(async () => {
+  useEffect(()=>{
+    if(host.mode==="live"||isolatedEmbed||liveLaunch||!storedDemo)return;
+    function sync(e:StorageEvent){
+      if(e.key!==DEMO_KEY||!e.newValue)return;
+      try{const parsed=JSON.parse(e.newValue);if(typeof parsed.startedAt==="number"&&Array.isArray(parsed.positions)&&/^\d+$/.test(parsed.balance)&&parsed.tokens&&parsed.extra)setDemoState(parsed);}catch{}
+    }
+    window.addEventListener("storage",sync);
+    return ()=>window.removeEventListener("storage",sync);
+  },[host.mode,isolatedEmbed,liveLaunch,storedDemo]);
+
+  const disconnect = useCallback(async (switching=false) => {
+    if(!switching)remember([]);
     generation.current++;
     const previous = activeWallet.current;
     activeWallet.current = null;
@@ -160,6 +174,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     };
     activeWallet.current = bound;
     setWallet(bound);
+    remember(previous=>[{address:bound.address,id:bound.id,network:bound.network,label:bound.label},...previous.filter(a=>a.network===bound.network&&a.address!==bound.address)].slice(0,8));
     setWalletNotice("");
     localStorage.setItem(WALLET_KEY, id);
     refresh();
@@ -210,11 +225,12 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
 
   const value = useMemo<AppState>(() => ({
     host,
-    wallet: demo || isolatedEmbed || wallet?.network !== network ? null : wallet, walletNotice, connect, disconnect, demo, setDemo, enterDemo: () => setDemo(newDemo(Date.now())),
+    accounts: demo||isolatedEmbed?[]:accounts.filter(a=>a.network===network),
+    wallet: demo || isolatedEmbed || wallet?.network !== network ? null : wallet, walletNotice, connect, disconnect, demo, setDemo, demoLoaded, enterDemo: () => setDemo(storedDemo ?? newDemo(Date.now())),
     health, healthError, network, refresh, revision,
     launches: demo ? readDemoLaunches(demo) : catalog.data?.launches ?? [], availability: catalog.data?.availability ?? "unknown",
     loading: catalog.loading, catalogError: catalog.error,
-  }), [host, wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
+  }), [host, demoLoaded, storedDemo, accounts, wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

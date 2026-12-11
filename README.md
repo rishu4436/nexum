@@ -4,6 +4,17 @@ NEXUM is a Cardano app for protected token launches. Buyers can verify launch te
 
 See the [current version](VERSION), [changelog](CHANGELOG.md), and [milestone status](docs/STATUS.md) for project progress and release evidence.
 
+## Wallet and creator tools
+
+Live uses Cardano Preprod. Open **Connect wallet** and choose Google through NuFi or a detected CIP-30 wallet such as Eternl or Lace. Open the connected wallet to see tokens, activity, protected positions and the receive QR. Previously connected addresses are view-only in this tab. Switch wallets to change the signer. Disconnect clears the list. Demo has a separate virtual wallet and never asks for a signature.
+
+1. In **Studio → Campaigns**, select a published project and create a channel. Direct traffic also works without a campaign.
+2. In **Distribution**, choose a banner, accent, widget theme and number of lots. Preview a Magic Link or an inline, popup or floating widget. Publish before copying the snippet or downloading the QR. A Magic Link opens a specific checkout. It contains no sign-in credential and grants no wallet access.
+3. For Live embeds, save the exact HTTPS origin of your website. The public Live frontend reads its framing permission from the configured API. Local installations can use `NEXUM_EMBED_ORIGINS`. Only the preview is frameable. Both checkout and Passport open on NEXUM. Regenerate the snippet when changing button settings or default lots.
+4. **Analytics** counts a visit once per tab, launch and campaign. Browser-reported visits and quote requests are estimates. Receipt counts, unique buyers and gross principal come from confirmed NEXUM contributions. Principal includes escrow and can later be refunded. It is not treasury income.
+
+On the Demo host, use a sample launch. A shared Demo URL carries the simulation, sale, campaign, lot count and accent. Uploaded Demo banners, campaign names and activity stay in browser storage. Reset Demo clears them. Demo previews may be embedded on HTTPS sites.
+
 ## Token artwork
 
 Live looks up the complete Preprod asset ID in the [Cardano token registry](https://preprod.tokens.cardano.org/) and then checks Cardano metadata through Demeter. The app normalizes supported images to WebP. A generic symbol means no usable image was retrieved. A logo alone never proves asset identity. Check the policy ID and asset name before signing.

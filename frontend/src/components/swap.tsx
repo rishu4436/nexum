@@ -9,6 +9,7 @@ import { calculate, displayUnits, MIN, unitPattern, type Pool } from "@/lib/swap
 import { api, useApp, useData } from "./state";
 import { ErrorNotice, Explorer, Modal } from "./ui";
 import { CopyValue, TokenBoard, useMarkets } from "./token-board";
+import { Share } from "./campaign";
 import { MarketChart } from "./market-chart";
 import { useOrder, walletInput } from "./exchange-order";
 
@@ -79,7 +80,7 @@ export function SwapPanel({ onConnect, initialAsset, orderId }: { onConnect: () 
         {market.x?<a href={"https://x.com/"+market.x} target="_blank" rel="noopener noreferrer" title={"@"+market.x} aria-label="X account">𝕏</a>:<span title="X account unavailable">𝕏</span>}
         {market.website?<a href={market.website} target="_blank" rel="noopener noreferrer" title={market.website} aria-label="Project website"><Globe size={17}/></a>:<span title="Website unavailable"><Globe size={17}/></span>}
         <a href="#token-chart" aria-label="Token chart"><ChartCandlestick size={18}/></a>
-        <code title={asset}>{demo?asset:shortId(asset,5)}</code><CopyValue value={asset} label="Copy asset ID"/>
+        <code title={asset}>{demo?asset:shortId(asset,5)}</code><CopyValue value={asset} label="Copy asset ID"/><Share title={market.symbol} path={"/trade?asset="+asset+(demo?"&demo=1":"")}/>
       </div>
       {!market.x && !market.website && <small>{demo?"Fictional token · Social links unavailable":"No social links supplied for this asset."}</small>}
       {market.launch && <Link className="text-link" href={"/passport/"+market.launch}>Launch Passport <ExternalLink size={13}/></Link>}

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Design, Totals } from "../distribution";
 
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -34,6 +35,14 @@ function db() {
     CREATE TABLE IF NOT EXISTS campaigns (
       id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), name TEXT NOT NULL,
       channel TEXT NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL, points INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS brand_settings (
+      project TEXT NOT NULL REFERENCES projects(id), campaign TEXT NOT NULL, data TEXT NOT NULL,
+      PRIMARY KEY (project,campaign)
+    );
+    CREATE TABLE IF NOT EXISTS campaign_sessions (
+      project TEXT NOT NULL REFERENCES projects(id), campaign TEXT NOT NULL, visitor TEXT NOT NULL,
+      quoted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (project,campaign,visitor)
     );
     CREATE TABLE IF NOT EXISTS transactions (
       id TEXT PRIMARY KEY, txhash TEXT UNIQUE NOT NULL, network TEXT NOT NULL, owner TEXT NOT NULL,
@@ -387,4 +396,47 @@ export function creditsForBuyer(address: string, network: ChainName) {
 export function creditsForProject(project: string) {
   return db().prepare(`SELECT credits.network, txhash as hash, receipt, campaign, buyer, principal, credits.points FROM credits
     INNER JOIN campaigns ON credits.campaign = campaigns.id WHERE campaigns.project_id = ? LIMIT 1000`).all(project) as unknown as Credit[];
+}
+
+export function campaignBelongs(project:string, campaign:string) {
+  return !campaign || getCampaign(campaign)?.projectId===project;
+}
+export function saveDesign(project:string,campaign:string,design:Design) {
+  if(!campaignBelongs(project,campaign))throw new Error("Unrelated campaign");
+  db().prepare("INSERT OR REPLACE INTO brand_settings VALUES (?,?,?)").run(project,campaign,JSON.stringify(design));
+}
+export function designFor(project:string,campaign:string):Design|null {
+  const row=db().prepare("SELECT data FROM brand_settings WHERE project=? AND campaign IN (?, '') ORDER BY length(campaign) DESC LIMIT 1")
+    .get(project,campaign) as {data:string}|undefined;
+  return row?JSON.parse(row.data):null;
+}
+export function noteVisit(project:string,campaign:string,session:string,quote:boolean) {
+  if(!campaignBelongs(project,campaign))return;
+  const visitor=secretHash(project+"/"+campaign+"/"+session);
+  db().prepare(`INSERT INTO campaign_sessions VALUES(?,?,?,?) ON CONFLICT(project,campaign,visitor)
+    DO UPDATE SET quoted=MAX(quoted,excluded.quoted)`).run(project,campaign,visitor,quote?1:0);
+}
+export function campaignStats(project:string,launch:string):Totals[] {
+  const visits=db().prepare("SELECT campaign, COUNT(*) AS visits, SUM(quoted) AS quotes FROM campaign_sessions WHERE project=? GROUP BY campaign")
+    .all(project) as unknown as Pick<Totals,"campaign"|"visits"|"quotes">[];
+  const rows=new Map<string,Totals>();
+  const buyers=new Map<string,Set<string>>();
+  function row(id:string) {
+    if(!rows.has(id))rows.set(id,{campaign:id,visits:0,quotes:0,receipts:0,wallets:0,principal:"0",points:0});
+    return rows.get(id)!;
+  }
+  row("");
+  for(const v of visits)Object.assign(row(v.campaign),v);
+  // Attribute economic outcomes exclusively from confirmed intents, never a browser event.
+  for(const r of db().prepare(`SELECT owner,json_extract(evidence,'$.principal') AS principal,
+     COALESCE(c.campaign,'') AS campaign,COALESCE(c.points,0) AS points FROM transactions t
+     LEFT JOIN credits c ON t.txhash=c.txhash AND t.network=c.network
+     WHERE t.phase='confirmed' AND t.action='contribute' AND json_extract(t.evidence,'$.saleId')=?`).iterate(launch)){
+    const id=String(r.campaign), item=row(id);
+    const seen=buyers.get(id)??new Set<string>();
+    seen.add(String(r.owner)); buyers.set(id,seen);
+    item.wallets=seen.size;item.receipts++;item.points+=Number(r.points);
+    item.principal=String(BigInt(item.principal)+BigInt(String(r.principal??0)));
+  }
+  return [...rows.values()];
 }

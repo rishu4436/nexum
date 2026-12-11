@@ -12,6 +12,9 @@ const embedOrigins = new Set((process.env.NEXUM_EMBED_ORIGINS || "http://localho
   } catch { return []; }
 }));
 
+// Demo frames only render a simulated quote. All real approvals remain first-party.
+if (process.env.NEXUM_HOST_MODE === "demo") embedOrigins.add("https:");
+
 const config: NextConfig = {
   poweredByHeader: false,
   agentRules: false,

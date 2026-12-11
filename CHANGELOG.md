@@ -4,6 +4,10 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Add embedded wallet controls for NuFi and connected Cardano wallets, including balances, positions, activity, receive QR and signer switching. Give Demo its own virtual wallet panel.
+- Add branded Magic Links, QR export, banner uploads, campaign-specific checkout pages and inline, popup and floating widgets with Studio previews.
+- Add creator analytics for visits, quotes, confirmed receipts, unique wallets and principal. Preserve Demo contributions across fresh tabs and reloads.
+
 - Show Cardano registry and on-chain logos by exact Preprod asset ID across discovery, Trade, receipts, launches, checkout and Portfolio. Add founder logo uploads and isolated Demo previews to Studio.
 - Keep the ADA/USD reference chart on the Cardano asset page. Trade shows only the selected pool’s price history with consistent UTC timestamps and Explore no longer repeats the ADA market summary.
 

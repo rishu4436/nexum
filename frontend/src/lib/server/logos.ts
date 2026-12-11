@@ -10,12 +10,13 @@ import { unitPattern } from "../swap";
 import { HttpError } from "./http";
 
 const MAX = 2*1024*1024;
-export async function normaliseLogo(input:Buffer) {
+export async function normaliseLogo(input:Buffer,wallpaper=false) {
   if(!input.length || input.length>MAX) throw new Error("Invalid image size");
   const image=sharp(input,{limitInputPixels:16_777_216,failOn:"warning"});
   const meta=await image.metadata();
   if(!["png","jpeg","webp"].includes(meta.format) || (meta.pages??1)>1 || !meta.width || !meta.height)
     throw new Error("Unsupported image");
+  if(wallpaper)return image.rotate().resize(960,320,{fit:"cover"}).webp({quality:88}).toBuffer();
   return image.rotate().resize(256,256,{fit:"contain",background:"#00000000"}).webp({quality:91}).toBuffer();
 }
 export const logoDigest=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("base64url");
