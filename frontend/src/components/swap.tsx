@@ -1,81 +1,131 @@
 "use client";
-
-import { ArrowDownUp, ExternalLink, RefreshCw, Waves } from "lucide-react";
+import Link from "next/link";
+import { ArrowDownUp, ChartCandlestick, ChevronDown, ExternalLink, Globe, RefreshCw, Search, Waves } from "lucide-react";
 import { useEffect, useState } from "react";
 import { parseAda, shortId } from "@/lib/domain";
-import { calculate, displayUnits, MIN, ticker, unitPattern, type Pool } from "@/lib/swap";
-import { TransactionAction } from "./checkout";
-import { useApp, useData } from "./state";
-import { ErrorNotice, Explorer } from "./ui";
+import { assetSymbol, demoHistory, number, priceOf, type Market, type Point } from "@/lib/markets";
+import { calculate, displayUnits, MIN, unitPattern, type Pool } from "@/lib/swap";
+import { api, useApp, useData } from "./state";
+import { ErrorNotice, Explorer, Modal } from "./ui";
+import { Coin, CopyValue, TokenBoard, useMarkets } from "./token-board";
+import { MarketChart } from "./market-chart";
+import { useOrder, walletInput } from "./exchange-order";
 
-export function SwapPanel({ onConnect, initialAsset }: { onConnect: () => void; initialAsset?: string }) {
-  const app = useApp();
-  const [asset, setAsset] = useState(initialAsset && unitPattern.test(initialAsset) ? initialAsset : MIN);
-  const [custom, setCustom] = useState(asset === MIN ? "" : asset);
-  const [ada, setAda] = useState(true);
-  const [input, setInput] = useState("5");
-  const [bps, setBps] = useState(50);
-  const [revision, refresh] = useState(0);
-  const { data: pool, loading, error } = useData<Pool>("swaps/pool?asset=" + asset, revision, "refresh");
-  const address = app.wallet?.address;
-  const { data: wallet } = useData<{assets: Record<string, string> | null}>(address ? "wallet/" + address : null, app.revision);
-  useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) refresh(n => n + 1); }, 30000);
-    return () => clearInterval(timer);
-  }, []);
-  function choose(unit: string) {
-    setAsset(unit); setAda(true); setInput("5"); refresh(n => n + 1);
+export function SwapPanel({ onConnect, initialAsset, orderId }: { onConnect: () => void; initialAsset?: string;orderId?:string }) {
+  const app=useApp();
+  const {markets}=useMarkets();
+  const demo=!!app.demo;
+  const [unit,select]=useState(initialAsset??"");
+  const asset=demo?markets.find(m=>m.asset===unit)?.asset??markets[0].asset:unitPattern.test(unit)?unit:MIN;
+  const market:Market=markets.find(m=>m.asset===asset)??{asset,symbol:assetSymbol(asset),name:"Preprod native token"};
+  const [picker,pick]=useState(false);
+  const [ada,reverse]=useState(true);
+  const [input,setInput]=useState("5");
+  const [bps,slippage]=useState(50);
+  const [revision,refresh]=useState(0);
+  const [balance,setBalance]=useState<{owner:string;assets:Record<string,string>}|null>(null);
+  const [balanceError,setBalanceError]=useState("");
+  const order=useOrder(market.symbol,orderId,onConnect);
+  const active=!demo && app.host.mode!=="demo" && (app.host.mode==="live" || !!app.health) && app.network==="preprod";
+  const data=useData<Pool>(active?"exchange/pool?asset="+asset:null,revision,"refresh");
+  const pool=demo?market.pool:data.data;
+  const series=useData<Point[]>(active&&pool?"exchange/history?asset="+asset:null,Math.floor(revision/4),"refresh");
+  const points=demo&&pool?demoHistory(pool):series.data??[];
+  const account=app.wallet;
+  useEffect(()=>{
+    if(!account || !active)return;
+    let stale=false;
+    setBalanceError("");
+    walletInput(account).then(body=>api<Record<string,string>>("exchange/balance",body)).then(assets=>{
+      if(!stale)setBalance({owner:account.address,assets});
+    }).catch(()=>{if(!stale)setBalanceError("Wallet balance unavailable. Check Preprod and reconnect.");});
+    return ()=>{stale=true;};
+  },[account,active,app.revision]);
+  useEffect(()=>{
+    if(!active || order.step!==0)return;
+    const id=setInterval(()=>{if(!document.hidden)refresh(n=>n+1);},30000);
+    return ()=>clearInterval(id);
+  },[active,order.step]);
+  const adaLabel=demo?"Demo ADA":"tADA";
+  const from=ada?"tADA":"token";
+  const pay=ada?adaLabel:market.symbol,receive=ada?market.symbol:adaLabel;
+  const payAsset=ada?undefined:asset,receiveAsset=ada?asset:undefined;
+  const valid=ada||asset===MIN?/^\d{1,11}(\.\d{1,6})?$/.test(input):/^\d{1,17}$/.test(input);
+  const amount=valid?(ada||asset===MIN?parseAda(input):BigInt(input)):0n;
+  const quote=pool&&calculate(pool,from,amount,bps);
+  const assets=account&&balance?.owner===account.address?balance.assets:null;
+  const walletAda=app.demo?.balance??assets?.lovelace;
+  const available=ada?walletAda:app.demo?app.demo.tokens[market.symbol]??"0":assets?assets[asset]??"0":undefined;
+  const reserve=demo?4200000n:6000000n;
+  const insufficient=available!==undefined && (amount>BigInt(available) || BigInt(walletAda??0)<(ada?amount:0n)+4000000n);
+  function percent(n:number){
+    if(!available)return;
+    const total=BigInt(available), spendable=ada?total-reserve:total;
+    const part=total*BigInt(n)/100n;
+    setInput(displayUnits(spendable<=0n?0n:part>spendable?spendable:part,payAsset).replaceAll(",",""));
   }
-  const from = ada ? "tADA" : "token";
-  const pay = ada ? "tADA" : ticker(asset), receive = ada ? ticker(asset) : "tADA";
-  const payAsset = ada ? undefined : asset, receiveAsset = ada ? asset : undefined;
-  const fractional = ada || asset === MIN;
-  const valid = fractional ? /^\d{1,11}(\.\d{1,6})?$/.test(input) : /^\d{1,17}$/.test(input);
-  const amount = valid ? (fractional ? parseAda(input) : BigInt(input)) : 0n;
-  const quote = pool && calculate(pool, from, amount, bps);
-  const available = wallet?.assets?.[ada ? "lovelace" : asset];
-  const rate = quote && Number(quote.expected) / Number(amount) * (asset === MIN ? 1 : ada ? 1e6 : 1e-6);
-  return <section className="panel swap-shell" aria-label="Minswap exchange">
-    <aside className="swap-pool stack">
-      <div className="row accent"><Waves size={20} /> Minswap V2</div>
-      <h2>tADA / {asset === MIN ? "MIN" : shortId(asset, 4)}</h2>
-      <div className="stack"><small>Pool reserves · Preprod</small>
-        <strong>{pool ? displayUnits(pool.ada) : "—"} tADA</strong>
-        <strong>{pool ? displayUnits(pool.min, asset) : "—"} {ticker(asset)}</strong>
-        {pool && <div className="row small">Pool output <Explorer tx={pool.ref.split("#")[0]} network="preprod" /></div>}
+  function choose(m:Market){
+    select(m.asset);pick(false);reverse(true);setInput("5");
+    history.replaceState(null,"","/trade?asset="+m.asset);
+  }
+  const first=points[0]?.price,last=points.at(-1)?.price;
+  const change=last&&first&&points.length>1?(last-first)/first*100:null;
+  return <section className="exchange" aria-label={demo?"Simulated exchange":"Minswap exchange"}>
+    <aside className="asset-rail stack">
+      <div className="row between wrap"><div className="row"><Coin symbol={market.symbol}/><div><h2>{market.symbol}</h2><small>{market.name}</small></div></div>
+        <span className="network-tag">{demo?"Demo":"Preprod"}</span></div>
+      <div className="row wrap socials">
+        {market.x?<a href={"https://x.com/"+market.x} target="_blank" rel="noopener noreferrer" title={"@"+market.x} aria-label="X account">𝕏</a>:<span title="X account unavailable">𝕏</span>}
+        {market.website?<a href={market.website} target="_blank" rel="noopener noreferrer" title={market.website} aria-label="Project website"><Globe size={17}/></a>:<span title="Website unavailable"><Globe size={17}/></span>}
+        <a href="#token-chart" aria-label="Token chart"><ChartCandlestick size={18}/></a>
+        <code title={asset}>{demo?asset:shortId(asset,5)}</code><CopyValue value={asset} label="Copy asset ID"/>
       </div>
-      <details open={asset !== MIN}><summary>Token identity</summary><code className="break small">{asset}</code></details>
-      <details><summary>Trade a launched token</summary><div className="stack">
-        <label htmlFor="swap-id">Policy ID + hex asset name</label>
-        <input id="swap-id" value={custom} onChange={e => setCustom(e.target.value.trim().toLowerCase())} placeholder="Paste asset ID" />
-        <button className="button secondary" disabled={!unitPattern.test(custom)} onClick={() => choose(custom)}>Find direct pool</button>
-        <small>Use unlocked tokens to open a pool. Set the initial price and sign on Minswap, then return here.</small>
-        <a className="text-link" href="https://testnet-preprod.minswap.org/liquidity/create-pool" target="_blank" rel="noopener noreferrer">Create Preprod pool <ExternalLink size={14}/></a>
-      </div></details>
-      {asset !== MIN && <button className="button secondary" onClick={() => choose(MIN)}>Back to MIN</button>}
+      {!market.x && !market.website && <small>{demo?"Fictional token · Social links unavailable":"No social links supplied for this asset."}</small>}
+      {market.launch && <Link className="text-link" href={"/passport/"+market.launch}>Launch Passport <ExternalLink size={13}/></Link>}
+      <div className="pool-metrics">
+        <div><small>Spot price</small><strong>{pool?number(priceOf(pool)):"—"} {adaLabel}</strong></div>
+        <div><small>Sample change</small><strong className={change!==null&&change<0?"negative":"accent"}>{change===null?"—":(change>0?"+":"")+change.toFixed(2)+"%"}</strong></div>
+        <div><small>ADA reserve</small><strong>{pool?number(Number(pool.ada)/1e6):"—"}</strong></div>
+        <div><small>Token reserve</small><strong>{pool?displayUnits(pool.min,asset):"—"}</strong></div>
+      </div>
+      <div id="token-chart"><MarketChart points={points} symbol={market.symbol} loading={data.loading||series.loading} error={series.error} demo={demo}/></div>
+      {!demo && <details><summary>Asset identity & liquidity</summary><div className="stack"><code className="break">{asset}</code>
+        {pool && <div className="row">Pool output <Explorer tx={pool.ref.split("#")[0]} network="preprod"/></div>}
+        <small>Confirm the asset ID before signing. Anyone can issue tokens with the same ticker. Custom token amounts use raw units.</small>
+        <a className="text-link" href="https://testnet-preprod.minswap.org/liquidity/create-pool" rel="noopener noreferrer" target="_blank">Create a Preprod pool <ExternalLink size={14}/></a></div></details>}
     </aside>
-    <div className="swap-ticket stack">
-      <div className="row between"><h2>Swap your assets</h2><button className="icon-button" aria-label="Refresh pool quote" onClick={() => refresh(n => n + 1)}><RefreshCw size={17} className={loading ? "accent" : ""} /></button></div>
-      <div className="swap-fields">
-        <div className="swap-field stack"><div className="row between wrap"><label htmlFor="swap-in">You pay</label>{available && <small>At address · {displayUnits(available, payAsset)}</small>}</div>
-          <div className="row between"><input id="swap-in" inputMode={fractional ? "decimal" : "numeric"} value={input} placeholder="0" maxLength={18} onChange={e => setInput(e.target.value)}/><span className="swap-coin">{pay}</span></div>
+    <div className="trade-main stack">
+      <div className="journey" aria-label="Swap progress">{["Quote","Review","Order","Receipt"].map((s,i)=><span key={s} className={i<=order.step?"lit":""}>{s}</span>)}</div>
+      {order.panel??<>
+        <div className="row between wrap"><h2>Swap your assets</h2><button className="button secondary" disabled={!!order.busy} onClick={()=>pick(true)}><Search size={15}/> More tokens</button></div>
+        <div className="trade-grid">
+          <div className="stack trade-entry">
+            <div className="row between wrap"><small>{available!==undefined?"Balance · "+displayUnits(available,payAsset):account?"Reading balance…":"Wallet disconnected"}</small>
+              <div className="segmented">{[25,50,75,100].map(n=><button key={n} disabled={!available || !!order.busy} onClick={()=>percent(n)}>{n===100?"Max":n+"%"}</button>)}</div></div>
+            <div className="swap-fields">
+              <div className="swap-field stack"><label htmlFor="swap-in">You pay</label><div className="row between"><input id="swap-in" inputMode={ada||asset===MIN?"decimal":"numeric"} disabled={!!order.busy} value={input} placeholder="0" maxLength={18} onChange={e=>setInput(e.target.value)}/><button className="swap-coin" disabled={!!order.busy} onClick={()=>pick(true)}>{pay}<ChevronDown size={14}/></button></div></div>
+              <button className="icon-button swap-direction" aria-label="Reverse swap direction" disabled={!!order.busy} onClick={()=>{reverse(!ada);setInput("");}}><ArrowDownUp size={17}/></button>
+              <div className="swap-field stack"><small>You receive · estimate</small><div className="row between"><output>{quote?displayUnits(quote.expected,receiveAsset):"—"}</output><button className="swap-coin" disabled={!!order.busy} onClick={()=>pick(true)}>{receive}<ChevronDown size={14}/></button></div></div>
+            </div>
+            <small>{demo?"Simulation only · Virtual balances":ada?"Max reserves 6 tADA for fees, deposit and change.":"Order requires extra tADA for fees and deposit."}</small>
+            <ErrorNotice message={balanceError||data.error||(insufficient?"Insufficient funds for this order.":pool&&input&&!quote?"Enter a positive amount producing at least one output unit.":"")}/>
+          </div>
+          <div className="swap-details stack">
+            <div className="row between"><h3>Transaction details</h3>{!demo&&<button className="copy-mini" aria-label="Refresh pool quote" onClick={()=>refresh(v=>v+1)}><RefreshCw size={16} className={data.loading?"accent":""}/></button>}</div>
+            <div className="row between"><span>1 {pay}</span><strong>{quote?number(Number(quote.expected)/Number(amount)*(asset===MIN?1:ada?1e6:1e-6))+" "+receive:"—"}</strong></div>
+            <div className="row between"><span>Price impact</span><strong>{quote?quote.impact.toFixed(3)+"%":"—"}</strong></div>
+            <div className="row between"><span>Pool fee included</span><strong>{quote?quote.fee/100+"%":"—"}</strong></div>
+            <div className="row between wrap"><span>Max slippage</span><div className="segmented">{[50,100,200].map(n=><button key={n} disabled={!!order.busy} aria-pressed={bps===n} onClick={()=>slippage(n)}>{n/100}%</button>)}</div></div>
+            <div className="row between"><span>Minimum out</span><strong>{quote?displayUnits(quote.minimum,receiveAsset)+" "+receive:"—"}</strong></div>
+            <div className="row between route-bar"><Waves size={16}/><strong>{demo?"Simulated pool":"Minswap V2"}</strong> · Direct</div>
+            <small>2 {adaLabel} batcher fee + 2 {adaLabel} returnable deposit. Network fee at review.</small>
+            <button className="button primary" disabled={!quote || !pool || !!order.busy || insufficient} onClick={()=>{if(quote&&pool)order.prepare({asset,from,amount:String(amount),pool:pool.ref,slippage:bps,minimum:quote.minimum},quote.expected);}}>
+              {order.busy || (!pool ? data.loading?"Checking liquidity…":"No verified pool" : demo?"Simulate swap":account?"Review swap":"Connect wallet to swap")}</button>
+            <ErrorNotice message={order.error}/>
+          </div>
         </div>
-        <button className="icon-button swap-direction" aria-label="Reverse swap direction" onClick={() => { setAda(!ada); setInput(""); }}><ArrowDownUp size={18}/></button>
-        <div className="swap-field stack"><small>You receive · estimate</small><div className="row between"><output>{quote ? displayUnits(quote.expected, receiveAsset) : "—"}</output><span className="swap-coin">{receive}</span></div></div>
-      </div>
-      <small>{pool ? "Chain time · " + new Date(pool.observedAt).toLocaleTimeString() : loading ? "Checking pool reserves…" : "Quote unavailable"}{asset !== MIN && " · Token amounts in raw units"}</small>
-      <ErrorNotice message={error || (input && !quote && pool ? "Enter a positive amount that produces at least one output unit." : "")} />
+      </>}
     </div>
-    <div className="swap-details stack">
-      <h3>Transaction details</h3>
-      <div className="row between"><span>1 {pay}</span><strong>{rate ? Number(rate.toPrecision(6)) + " " + receive : "—"}</strong></div>
-      <div className="row between"><span>Price impact</span><strong>{quote ? quote.impact.toFixed(3) + "%" : "—"}</strong></div>
-      <div className="row between"><span>Pool fee included</span><strong>{quote ? quote.fee / 100 + "%" : "—"}</strong></div>
-      <div className="row between wrap"><span>Max slippage</span><div className="segmented">{[50,100,200].map(n => <button key={n} aria-pressed={bps === n} onClick={() => setBps(n)}>{n/100}%</button>)}</div></div>
-      <div className="row between"><span>Minimum out</span><strong>{quote ? displayUnits(quote.minimum, receiveAsset) + " " + receive : "—"}</strong></div>
-      <small>2 tADA batcher fee + 2 tADA returnable deposit. Network fee shown at review.</small>
-      <TransactionAction label={quote ? (app.wallet ? "Review swap" : "Connect wallet to swap") : loading ? "Checking liquidity…" : "Enter a valid swap"}
-        onConnect={onConnect} request={{ action: "swap", swap: quote && pool ? { asset, from, amount: String(amount), pool: pool.ref, minimum: quote.minimum, slippage: bps } : undefined }} />
-    </div>
+    {picker && <Modal title="Choose a token" onClose={()=>pick(false)}><TokenBoard picker choose={choose}/></Modal>}
   </section>;
 }

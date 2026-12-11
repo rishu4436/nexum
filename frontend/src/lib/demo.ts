@@ -4,6 +4,8 @@ export const DEMO_BALANCE = "2500000000";
 const HOUR = 3_600_000;
 
 interface DemoState {
+  pools?: Record<string, { ada:string; min:string }>;
+  lastSwap?: { symbol:string; paid:string; received:string; time:number };
   startedAt: number;
   balance: string;
   positions: Position[];

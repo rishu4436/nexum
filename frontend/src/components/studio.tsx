@@ -9,6 +9,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { QRCodeCanvas } from "qrcode.react";
 
+import { publicMetadata } from "@/lib/markets";
 import { description, formatAda, formatUnits, parseAda, saleTerms, shortId, vestingTerms, type ChainName, type ProjectDescription, type SaleTerms, type VestingTerms } from "@/lib/domain";
 import { walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
@@ -109,7 +110,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return <section className="panel metric-card"><small>{label}</small><strong>{value}</strong></section>;
 }
 
-type Fields = { name: string; symbol: string; description: string; token: string; supply: string; lotTokens: string; price: string; minimum: string; cap: string; opens: string; closes: string; treasury: string; beneficiary: string; vestUnits: string; vestStart: string; vestEnd: string; recovery: string };
+type Fields = { website: string; x: string; name: string; symbol: string; description: string; token: string; supply: string; lotTokens: string; price: string; minimum: string; cap: string; opens: string; closes: string; treasury: string; beneficiary: string; vestUnits: string; vestStart: string; vestEnd: string; recovery: string };
 
 function isoInput(time: number) {
   const date = new Date(time);
@@ -125,7 +126,7 @@ function DraftForm({ address }: { address: string }) {
   const [vesting, setVesting] = useState(false);
   const [fields, setFields] = useState<Fields>(() => {
     const now = app.demo?.startedAt ?? Date.now();
-    return { name: "", symbol: "", description: "", token: "", supply: "100000", lotTokens: "100", price: "2", minimum: "10", cap: "100", opens: isoInput(now), closes: isoInput(now + 24 * 3_600_000), treasury: address, beneficiary: "", vestUnits: "1000", vestStart: isoInput(now + 24 * 3_600_000), vestEnd: isoInput(now + 8 * 24 * 3_600_000), recovery: isoInput(now + 30 * 24 * 3_600_000) };
+    return { website: "", x: "", name: "", symbol: "", description: "", token: "", supply: "100000", lotTokens: "100", price: "2", minimum: "10", cap: "100", opens: isoInput(now), closes: isoInput(now + 24 * 3_600_000), treasury: address, beneficiary: "", vestUnits: "1000", vestStart: isoInput(now + 24 * 3_600_000), vestEnd: isoInput(now + 8 * 24 * 3_600_000), recovery: isoInput(now + 30 * 24 * 3_600_000) };
   });
   const cacheKey="nexum.draft."+(app.demo?"demo":app.network)+"."+address;
   const [restored,setRestored]=useState(false);
@@ -133,7 +134,7 @@ function DraftForm({ address }: { address: string }) {
   useEffect(()=>{
     try {
       const raw=sessionStorage.getItem(cacheKey);
-      if(raw){ const draft=JSON.parse(raw); setFields(draft.fields); setVesting(draft.vesting); }
+      if(raw){ const draft=JSON.parse(raw); setFields({website:"", x:"", ...draft.fields}); setVesting(draft.vesting); }
     } catch { /* Storage may be disabled. */ }
     setRestored(true);
   },[cacheKey]);
@@ -151,7 +152,7 @@ function DraftForm({ address }: { address: string }) {
   }
   function parseDraft() {
     return {
-      metadata: description.parse({ name: fields.name, symbol: fields.symbol, description: fields.description }),
+      metadata: description.parse({ name: fields.name, symbol: fields.symbol, description: fields.description, website: fields.website.trim() || undefined, x: fields.x.trim().replace(/^@/, "") || undefined }),
       terms: saleTerms.parse({ name: fields.token, supply: fields.supply, lotTokens: fields.lotTokens, lotLovelace: parseAda(fields.price).toString(), minLots: fields.minimum, capLots: fields.cap, opensAt: new Date(fields.opens).getTime(), closesAt: new Date(fields.closes).getTime(), treasury: fields.treasury }),
       ...(vesting && { vesting: vestingTerms.parse({ beneficiary: fields.beneficiary, units: fields.vestUnits, startsAt: new Date(fields.vestStart).getTime(), endsAt: new Date(fields.vestEnd).getTime(), recoveryAt: new Date(fields.recovery).getTime() }) }),
     };
@@ -160,7 +161,7 @@ function DraftForm({ address }: { address: string }) {
   async function next(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError("");
     try {
-      if (step === 0) description.parse({ name: fields.name, symbol: fields.symbol, description: fields.description });
+      if (step === 0) description.parse({ name: fields.name, symbol: fields.symbol, description: fields.description, website: fields.website.trim() || undefined, x: fields.x.trim().replace(/^@/, "") || undefined });
       if(step===1 && (!/^[a-zA-Z0-9_-]{1,31}$/.test(fields.token)||fields.token==="NEXUM_STATE"||!integer(fields.supply)||!integer(fields.lotTokens))) throw new Error("Check asset name, supply and lot units.");
       if(step===2 && vesting && !(new Date(fields.vestStart)<new Date(fields.vestEnd) && new Date(fields.vestEnd)<new Date(fields.recovery) && integer(fields.vestUnits)>0n)) throw new Error("Check the allocation and release dates.");
       if(step===3) {
@@ -171,7 +172,8 @@ function DraftForm({ address }: { address: string }) {
       if (step < steps.length - 1) { setStep((value) => value + 1); return; }
       setBusy(true);
       if(app.demo){setPreviewSaved(true);return;}
-      const project = await api<Project>("studio/projects", parseDraft());
+      const draft = parseDraft();
+      const project = await api<Project>("studio/projects", { ...draft, metadata: publicMetadata(draft.metadata) });
       try {sessionStorage.removeItem(cacheKey);} catch {}
       app.refresh(); router.push(`/studio/projects/${project.id}`);
     } catch (cause) { setError(message(cause)); }
@@ -179,7 +181,7 @@ function DraftForm({ address }: { address: string }) {
   }
   return <><Heading title="New project" subtitle="Define a fixed-supply token and protected sale before signing." /><ol className="wizard-steps">{steps.map((item, index) => <li key={item} className={step === index ? "current" : index < step ? "done" : ""}><span>{index < step ? <Check size={13} /> : index + 1}</span>{item}</li>)}</ol>
     <div className="preview-layout"><form className="panel stack wizard" onSubmit={next}><h2>{steps[step]}</h2><ErrorNotice message={error} />
-      {step === 0 && <>{field("Project name", "name")}{field("Ticker", "symbol")}{field("Project description", "description")}</>}
+      {step === 0 && <>{field("Project name", "name")}{field("Ticker", "symbol")}{field("Project description", "description")}{field("Website · optional HTTPS URL", "website", "url", false)}{field("X handle · optional", "x", "text", false)}</>}
       {step === 1 && <><div className="two-grid">{field("On-chain token name", "token")}<small>{new TextEncoder().encode(fields.token).length} / 31 bytes · letters, numbers, _ or -</small>{field("Fixed total supply in units", "supply")}</div>{field("Tokens per lot", "lotTokens")}<p>Sale inventory is reserved on chain. Extra minted units go to the declared treasury.</p></>}
       {step === 2 && <><label className="row"><input type="checkbox" checked={vesting} onChange={(event) => setVesting(event.target.checked)} /> Lock a team allocation using ContractsLibrary</label>{vesting && <>{field("Beneficiary payment address", "beneficiary")}{field("Team allocation in units", "vestUnits")}<div className="two-grid">{field("Vesting starts (local time)", "vestStart", "datetime-local")}{field("Fully vested (local time)", "vestEnd", "datetime-local")}</div>{field("Locker recovery opens (local time)", "recovery", "datetime-local")}</>}<p>After the stated recovery date, the locker may recover the remaining allocation.</p></>}
       {step === 3 && <><div className="two-grid">{field("ADA per lot", "price")}{field("Minimum lots", "minimum")}{field("Cap in lots", "cap")}</div><div className="two-grid">{field("Opens (local time)", "opens", "datetime-local")}{field("Closes (local time)", "closes", "datetime-local")}</div>{field("Treasury payment address", "treasury")}</>}

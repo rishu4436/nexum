@@ -32,7 +32,7 @@ for (const width of [320, 375, 390]) test("mobile navigation, source boundaries,
   await expect(page.getByRole("heading", { name: "Trade", exact: true })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  await page.getByRole("button", { name: "Connect wallet" }).click();
+  await page.getByRole("button", { name: "Connect wallet", exact:true }).click();
   await expect(page.getByRole("dialog", { name: "Connect Cardano wallet" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
@@ -47,7 +47,7 @@ test.describe("mobile Studio", () => {
   test("keeps the wallet chooser inside the visible viewport", async ({ page }) => {
     await page.goto("/studio");
     await page.evaluate(() => document.fonts.ready);
-    await page.getByRole("banner").getByRole("button", { name: "Connect wallet" }).click();
+    await page.getByRole("banner").getByRole("button", { name: "Connect wallet", exact:true }).click();
     const dialog = page.getByRole("dialog", { name: "Connect Cardano wallet" });
     const google = dialog.getByRole("button", { name: "Continue with Google" });
     await expect(google).toBeInViewport({ ratio: 1 });

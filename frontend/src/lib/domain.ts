@@ -11,7 +11,15 @@ export const launchId = z.string().regex(/^(preprod|yaci)-(?:v2-)?[0-9a-f]{64}-(
 export const assetId = z.string().regex(/^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/);
 export const safeSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/);
 
+export const websiteUrl = z.string().trim().max(160).url().refine(value => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && url.hostname.includes(".");
+  } catch { return false; }
+}, "Use a public HTTPS website");
+export const xHandle = z.string().trim().regex(/^[A-Za-z0-9_]{1,15}$/, "Enter the X handle without @");
 export const description = z.object({
+  website: websiteUrl.optional(), x: xHandle.optional(),
   name: z.string().trim().min(2).max(70),
   symbol: z.string().trim().regex(/^[A-Z0-9]{2,12}$/),
   description: z.string().trim().min(10).max(360),

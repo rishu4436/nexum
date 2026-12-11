@@ -4,6 +4,8 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Add a searchable Preprod pool directory, favorites, token identity, founder-supplied website and X account, reserve charts, balance shortcuts and in-place swap confirmation. Preserve signed order recovery on the originating browser with encrypted records, including after reload. Add an isolated virtual exchange to Demo.
+
 - Add Live Preprod Minswap V2 exact-input swaps in Trade, with a tADA/MIN default, native asset lookup, pool creation on Minswap, separate placement and payout tracking, and shared CIP-30 review. The opt-in Preprod check validates unsigned orders and an existing on-chain payout. A fresh Eternl-signed fill remains to be recorded.
 
 - Redesign Explore, launch filtering, Passport, contribution review, wallet onboarding, Portfolio, Trade, Rewards and Studio for desktop and mobile. Add a capacity meter, explicit success and refund amounts, transaction lookup, and saved launch filters.

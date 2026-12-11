@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Bookmark, Check, Copy, Fingerprint, LockKeyhole, Search, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { formatAda, formatUnits, launchId, progress, shortId, type Launch } from "@/lib/domain";
+import { TokenBoard } from "./token-board";
 import { useApp } from "./state";
 import { Countdown, DemoEntry, Empty, Modal, Status } from "./ui";
 
@@ -78,7 +79,7 @@ export function Directory({ home = false }: { home?: boolean }) {
         {Array.from({length:29},(_,i) => <path key={i} d={`M-20 ${25+i*7} C135 ${15+i*10} 165 ${265-i*6} 425 ${125+i*4}`} fill="none" stroke="currentColor" strokeDasharray="1 5" strokeWidth="1.6" strokeLinecap="round" />)}
       </svg>)}</div>
       <h1>{home ? <>Explore <span>Cardano</span> launches</> : "Launches"}</h1>
-      <p>Compare sale terms and see how refunds work before connecting.</p>
+      <p>{home ? "Find a token, inspect its pool and trade, or explore protected launches." : "Compare sale terms and see how refunds work before connecting."}</p>
       <div className="search-field hero-search"><Search size={20}/><input aria-label="Search launches" placeholder="Search by name, ticker or policy ID" value={search} onChange={e=>change({q:e.target.value})}
         onKeyDown={e=>{
           if(e.key==="Escape") change({q:""});
@@ -87,7 +88,9 @@ export function Directory({ home = false }: { home?: boolean }) {
         }}/>{search && <button className="icon-button" aria-label="Clear search" onClick={()=>change({q:""})}><X size={16}/></button>}</div>
       {direct && <Link href={direct} className="text-link">Look up {direct.startsWith("/assets")?"asset":"launch"} on chain →</Link>}
     </section>
+    {home && (app.demo || app.network === "preprod") && <TokenBoard search={search} />}
     <section aria-label="Launch directory">
+      {home && <h2 className="section">Protected launches</h2>}
       <div className="directory-tools"><div className="choices">{phases.map(item=><button key={item} aria-pressed={filter===item} onClick={()=>change({phase:item})}>{item==="Saved" && <Bookmark size={14}/>}{item}</button>)}</div>
       <div className="row"><button className="button secondary" onClick={()=>setEditing(filters)}><SlidersHorizontal size={15}/>Filters {count||""}</button>
       <select aria-label="Sort launches" value={sort} onChange={e=>change({sort:e.target.value})}>{["Closing soon","Newest","Lowest price"].map(x=><option key={x}>{x}</option>)}</select></div></div>

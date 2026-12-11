@@ -8,6 +8,7 @@ import { demoResolve, readDemoLaunches } from "@/lib/demo";
 import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type BeneficiaryVesting, type Position, type TransactionObservation } from "@/lib/domain";
 import { api, useApp, useData } from "./state";
 import { Back, DemoEntry, Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
+import { RecentOrders } from "./exchange-order";
 import { SwapPanel } from "./swap";
 import { SwapReceipt } from "./swap-receipt";
 import { TransactionAction } from "./checkout";
@@ -25,7 +26,7 @@ export function MarketCard() {
   </section>;
 }
 
-export function Trade({ onConnect, asset }: { onConnect: () => void; asset?: string }) {
+export function Trade({ onConnect, asset, orderId }: { onConnect: () => void; asset?: string; orderId?:string }) {
   const app = useApp();
   const open = app.launches.filter((launch) => launch.status === "open");
   const [selected, setSelected] = useState("");
@@ -33,9 +34,9 @@ export function Trade({ onConnect, asset }: { onConnect: () => void; asset?: str
   const [pro, setPro] = useState(false);
   const sale = open.find((launch) => launch.id === selected) ?? open[0];
   const valid = /^[1-9]\d{0,11}$/.test(lots) && (!sale || BigInt(lots) <= BigInt(sale.capLots) - BigInt(sale.raisedLots));
-  const live = !app.demo && app.host.mode !== "demo" && !app.host.readOnly && app.health?.network === "preprod";
-  return <><Heading title="Trade" subtitle={live ? "Swap on Cardano Preprod or review a protected contribution." : "Compare Cardano reference prices or review a protected contribution."} />
-    {live && <SwapPanel key={asset} initialAsset={asset} onConnect={onConnect} />}
+  const live = !app.demo && app.host.mode !== "demo" && !app.host.readOnly && app.network === "preprod";
+  return <><Heading title="Trade" subtitle={app.demo ? "Practice swaps and contributions with virtual assets." : live ? "Swap on Cardano Preprod or review a protected contribution." : "Compare Cardano reference prices or review a protected contribution."} />
+    {(live || app.demo) && <SwapPanel key={String(!!app.demo)+asset+orderId} initialAsset={asset} orderId={orderId} onConnect={onConnect} />}
     <div className="detail-grid"><div className="stack">{!app.demo && <MarketCard />}{!app.demo && <PriceHistory />}<div className="panel stack"><div className="row"><ChartNoAxesCombined size={19} className="accent" /><h2>{app.demo?"Simulation":"Read-only market data"}</h2></div><p>{app.demo?"Use virtual ADA to review a fixed-price sale. No wallet or exchange is involved.":"Mainnet prices are for research only. Bridging is unavailable. Contributions use the launch’s fixed price."}</p></div></div>
       <div className="panel checkout stack"><div className="row between"><h2>Fixed-price contribution</h2><div className="segmented"><button aria-pressed={!pro} onClick={() => setPro(false)}>Simple</button><button aria-pressed={pro} onClick={() => setPro(true)}>Pro</button></div></div>
         {sale ? <><div className="field"><label htmlFor="trade-sale">Launch</label><select id="trade-sale" value={sale.id} onChange={(event) => setSelected(event.target.value)}>{open.map((launch) => <option key={launch.id} value={launch.id}>{launch.name} · {launch.symbol}</option>)}</select></div><div className="field"><label htmlFor="trade-lots">Lots</label><input id="trade-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /></div>
@@ -84,6 +85,7 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
     {tracker && <form className="panel tracker-form row" onSubmit={(event) => { event.preventDefault(); const parsed = paymentAddress.safeParse(input.trim()); if (!parsed.success) setError("Enter a testnet payment address"); else { setError(""); setTracked(parsed.data); } }}><input aria-label="Testnet payment address" value={input} onChange={(event) => setInput(event.target.value)} placeholder="addr_test1…" required /><button className="button primary">Look up</button></form>}
     <ErrorNotice message={error || result.error} />
     {(result.error || result.data?.availability === "unavailable") && <div className="notice" role="status">Some chain evidence is unavailable. Known positions are shown with their last observed state. <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh chain data</button></div>}
+    {!tracker && <RecentOrders />}
     {!tracker && !app.demo && !address ? <Empty title={app.host.readOnly ? "Connect a testnet wallet" : "Connect to see your positions"} description={app.host.readOnly ? "Connect an extension to view its receive address. Balances need a Preprod provider." : "Balances are read from your selected test network."}><button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button><DemoEntry /></Empty> : <>
       <div className="three-grid portfolio-stats"><section className="panel stack"><small className="muted">{app.demo ? "Virtual ADA" : "ADA balance"}</small><strong>{assets ? formatAda(assets.lovelace ?? "0") : "—"}</strong></section><section className="panel stack"><small className="muted">Positions</small><strong>{result.loading || (result.error && !result.data) ? "—" : positions.length}</strong></section><section className="panel stack"><small className="muted">Token units</small><strong>{!assets ? "—" : Math.max(0, entries.filter(([unit]) => unit !== "lovelace").length)}</strong></section></div>
       <section className="section panel stack"><div className="row between wrap"><h2>Positions</h2>{address && <code>{shortId(address)}</code>}</div>

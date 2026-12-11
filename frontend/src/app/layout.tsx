@@ -5,6 +5,7 @@ import { AppProvider } from "@/components/state";
 import { hostSettings } from "@/lib/host";
 import "./globals.css";
 import "./handbook.css";
+import "./exchange.css";
 
 export const metadata: Metadata = {
   title: { default: "NEXUM · Cardano Launch Terminal", template: "%s · NEXUM" },

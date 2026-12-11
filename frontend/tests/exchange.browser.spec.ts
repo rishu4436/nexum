@@ -1,0 +1,31 @@
+import { test,expect } from "@playwright/test";
+
+test("Demo discovery, chart, bidirectional swap, receipt and persistence stay isolated",async({page})=>{
+  const reads:string[]=[];
+  page.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/exchange/")) reads.push(r.url());});
+  await page.goto("/?demo=1");
+  await expect(page.getByText("Demo mode",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Favorite ARC",exact:true}).click();
+  await page.getByRole("button",{name:"Favorites",exact:true}).click();
+  await expect(page.locator(".board-entry")).toHaveCount(1);
+  await page.locator(".board-entry a").click();
+  await page.getByRole("button",{name:"25%",exact:true}).click();
+  await expect(page.locator("#swap-in")).toHaveValue("625");
+  await page.getByRole("button",{name:"Expand chart"}).click();
+  await page.getByRole("dialog").getByText("Fib",{exact:true}).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#swap-in")).toHaveValue("625");
+  await page.getByText("Simulate swap",{exact:true}).click();
+  await page.getByText("Confirm simulation",{exact:true}).click();
+  await expect(page.getByText("Simulation complete",{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Demo mode",{exact:true})).toBeVisible();
+  await page.getByLabel("Reverse swap direction").click();
+  await page.getByRole("button",{name:"Max",exact:true}).click();
+  await expect(page.locator("#swap-in")).toHaveValue("2938");
+  await page.getByText("Simulate swap",{exact:true}).click();
+  await page.getByText("Confirm simulation",{exact:true}).click();
+  await page.getByText("Explore more tokens",{exact:true}).click();
+  await expect(page.getByRole("region",{name:"Token discovery"})).toBeVisible();
+  expect(reads).toEqual([]);
+});

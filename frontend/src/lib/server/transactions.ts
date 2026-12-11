@@ -64,7 +64,8 @@ const titles: Record<z.infer<typeof transactionInput>["action"], string> = {
   "vesting-lock": "Lock the team allocation", "vesting-claim": "Claim vested units", "vesting-recover": "Recover unclaimed vesting",
 };
 
-export async function prepareTransaction(input: z.infer<typeof transactionInput>, user?: Session) {
+export type SwapIntent = Pick<Intent, "hash" | "network" | "owner" | "action" | "cbor" | "evidence" | "expires" | "ledgerStart" | "ledgerEnd">;
+export async function prepareTransaction(input: z.infer<typeof transactionInput>, user?: Session, sealReview?: (intent: SwapIntent) => string) {
   const chain = await getChain();
   const { action } = input;
   if (chain.name !== input.wallet.network) throw new HttpError(409, "The selected network changed. Reconnect the wallet.");
@@ -189,6 +190,10 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
     const ledgerExpiresAt = ledgerEnd === null ? null : new TxBuilder({ network: chain.network, provider: chain.provider }).timeAt(ledgerEnd);
     const expires = Math.min(Date.now() + 180_000, ledgerExpiresAt ?? Infinity);
     if (expires <= Date.now()) throw new HttpError(409, "The transaction window expired. Request a fresh review.");
+    if (sealReview && action === "swap") {
+      const id = sealReview({ hash: built.txHash, network: chain.name, owner, action, cbor: built.tx, evidence, expires, ledgerStart, ledgerEnd });
+      return { id, swap: evidence.swap, cbor: built.tx, hash: built.txHash, title: titles[action], expiresAt: expires, ledgerExpiresAt, ...review };
+    }
     let existing = intentByHash(built.txHash);
     if (existing?.status === "prepared" && existing.expires <= Date.now()) { discardReview(existing.id); existing = undefined; }
     if (existing && (existing.status !== "prepared" || existing.owner !== owner || existing.action !== action ||
@@ -203,7 +208,7 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
   }
 }
 
-export async function validateWitnesses(intent: Intent, input: string) {
+export async function validateWitnesses(intent: SwapIntent, input: string) {
   let witnessSet: TransactionWitnessSet;
   if (/^8[34]/.test(input)) {
     const signed = Transaction.fromCbor(TxCBOR(input));

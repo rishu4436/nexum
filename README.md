@@ -107,3 +107,11 @@ The active network is controlled by a single variable — `CARDANO_NETWORK` in [
 CARDANO_NETWORK=preview
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. For a public network, create a matching [Demeter port](https://console.demeter.run) and set its `DEMETER_API_KEY` in `off-chain/.env.local`.
+
+### Token discovery and Preprod exchange
+
+Explore shows a sample of recent authenticated Minswap V2 pools. Its price is ADA per raw token unit except MIN, which uses six decimals. The expanded chart groups reserve snapshots and skips intervals without observations. The change figure covers the displayed sample. Founder links are self-declared. Always compare the full asset ID.
+
+Trade uses a direct tADA pair and requires the user to review the transaction in a Preprod wallet. A confirmed placement and an executed payout are separate events. Portfolio reopens signed orders on the same browser. Do not clear storage while tracking. A provider timeout is inconclusive. Only the same sealed order can be retried before its ledger expiry. Demo uses virtual balances only.
+
+The hosted exchange uses dedicated same-origin `/exchange/*` routes. Set `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=demeter`, server-only `DEMETER_API_KEY`, and a stable, independent 32-byte random hex `NEXUM_SWAP_SEAL` on Live. Preserve this secret across deployments or existing encrypted browser receipts will be unreadable. Do not share credentials with the Demo deployment. The protected launch routes retain their existing API process and durable database.

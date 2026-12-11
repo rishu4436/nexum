@@ -13,7 +13,7 @@ export const AUTH = POLICY + "4d5350";
 const sha3 = (hex: string) => createHash("sha3-256").update(hex, "hex").digest("hex");
 export const lpUnit = (asset: string) => POLICY + sha3(sha3("") + sha3(asset));
 const ORDER = "da9525463841173ad1230b1d5a1b5d0a3116bbdeb4412327148a1b7a";
-type Output = { address: string; tx_hash?: string; output_index: number; reference?: boolean; collateral?: boolean;
+export type Output = { address: string; tx_hash?: string; output_index: number; reference?: boolean; collateral?: boolean;
   amount: { unit: string; quantity: string }[]; inline_datum?: string; consumed_by_tx?: string | null };
 type Tx = { hash: string; inputs: Output[]; outputs: Output[] };
 const balance = (o: Output, unit: string) => BigInt(o.amount.find(a => a.unit === unit)?.quantity ?? "0");

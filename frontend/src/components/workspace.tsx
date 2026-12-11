@@ -38,7 +38,7 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   if (studio) content = <Studio section={id} projectId={sub} onConnect={openWallet} />;
   else if (page === "launches" && !id) content = <Directory />;
   else if (["launches", "passport", "buy"].includes(page) && id) content = <LaunchPage id={id} view={page} query={query} onConnect={openWallet} />;
-  else if (page === "trade") content = <Trade onConnect={openWallet} asset={query.asset} />;
+  else if (page === "trade") content = <Trade onConnect={openWallet} asset={query.asset} orderId={query.order} />;
   else if (page === "portfolio") content = id === "earn" ? <Earn /> : <Portfolio tracker={id === "tracker"} onConnect={openWallet} />;
   else if (page === "rewards") content = <Rewards onConnect={openWallet} />;
   else if (page === "positions") content = <FindPosition id={id} sale={query.sale} tx={query.tx} onConnect={openWallet} />;

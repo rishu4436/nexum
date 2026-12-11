@@ -1,0 +1,108 @@
+.token-board,.exchange { min-width:0; margin:0 0 28px; scroll-margin-top:90px; }
+.board-tools { gap:14px; margin-bottom:14px; }
+.board-tools select { width:auto; font-size:13px; }
+.board-tools .choices { max-width:100%; flex-wrap:wrap; }
+.board-list { border:1px solid var(--border); border-radius:16px; overflow:hidden; background:#0d1c24; }
+.board-entry,.board-row { display:grid; align-items:center; min-width:0; }
+.board-entry { grid-template-columns:48px minmax(0,1fr); border-top:1px solid #21343f; }
+.board-entry:hover { background:#162e36; }
+.board-row { grid-template-columns:minmax(160px,1.35fr) 1fr 1fr .7fr 1fr 24px; gap:14px; text-align:left; width:100%; font-size:14px; border:0; padding:13px 18px 13px 0; background:transparent; }
+.board-row>* { min-width:0; overflow-wrap:anywhere; }
+.board-row>svg,.copy-mini[aria-pressed=true] { color:var(--accent); }
+.board-head { padding-left:48px; background:#142832; color:var(--muted); font-size:12px; }
+.board-name { display:grid; gap:3px; min-width:0; }
+.board-name small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.coin-art { flex:none; display:inline-grid; place-items:center; width:36px; aspect-ratio:1; border-radius:50%; color:#091e26; font:750 14px "Space Grotesk Variable",sans-serif; letter-spacing:-.04em; }
+.board-tag { font-size:12px; color:#9dcfc8; }
+.board-foot { margin-top:12px; }
+.board-empty { padding:18px; }
+.copy-mini,.socials a,.socials>span { border:0; padding:0; min-width:32px; height:32px; border-radius:8px; background:transparent; display:inline-flex; justify-content:center; align-items:center; color:var(--muted); }
+.copy-mini:hover,.socials a:hover { color:var(--accent); background:var(--raised); }
+.token-picker .board-row { grid-template-columns:minmax(0,1fr) minmax(0,.85fr) 16px; gap:8px; font-size:12px; }
+.token-picker .board-row>:nth-child(n+3):nth-child(-n+5) { display:none; }
+.token-picker .board-tools { margin-top:12px; }
+.token-picker .board-name small { max-width:105px; }
+.modal:has(.token-picker) { width:min(670px,calc(100vw - 24px)); }
+.exchange { display:grid; grid-template-columns:34% minmax(0,1fr); background:radial-gradient(ellipse at 78% -45%,#226356,transparent 57%),#0f202a; border:1px solid #35505a; border-radius:20px; overflow:hidden; }
+.exchange .stack { align-content:start; }
+.exchange h2,.exchange h3 { margin:0; }
+.exchange small,.exchange summary { color:var(--muted); line-height:1.5; font-size:12px; }
+.exchange button:disabled { cursor:default; opacity:.55; }
+.asset-rail,.trade-main { min-width:0; padding:clamp(18px,2vw,30px); }
+.asset-rail { border-right:1px solid var(--border); background:#0b1921a6; }
+.asset-rail .coin-art { width:46px; font-size:18px; }
+.asset-rail h2 { font-size:22px; overflow-wrap:anywhere; }
+.socials { gap:5px; }
+.socials a,.socials>span { border:1px solid var(--border); background:#122932; font-size:16px; }
+.socials>span { opacity:.4; }
+.socials code { margin-left:6px; font-size:12px; }
+.pool-metrics { display:grid; grid-template-columns:1fr 1fr; gap:14px 8px; padding:13px 0; border-block:1px solid var(--border); }
+.pool-metrics>div { display:grid; gap:4px; font-size:14px; overflow-wrap:anywhere; }
+.negative { color:#ff97a1; }
+.trade-main { gap:18px; }
+.trade-main h2 { font-size:clamp(21px,2.1vw,30px); letter-spacing:-.04em; }
+.exchange .journey { margin:0; max-width:510px; }
+.exchange .journey span { padding-top:10px; }
+.trade-grid { display:grid; grid-template-columns:minmax(0,1.17fr) minmax(0,1fr); gap:clamp(16px,1.6vw,26px); }
+.trade-entry .swap-field { padding:16px; }
+.exchange .swap-field input,.exchange .swap-field output { font-size:clamp(19px,1.6vw,25px); min-width:0; overflow-wrap:anywhere; }
+.exchange .swap-coin { font-size:13px; gap:6px; padding:8px 10px; max-width:48%; overflow-wrap:anywhere; white-space:normal; }
+.exchange .swap-coin::before { flex:none; width:7px; height:7px; }
+.exchange .swap-details { padding:0; gap:13px; }
+.exchange .swap-details h3 { margin:0; font-size:17px; }
+.exchange .swap-details span { color:var(--muted); }
+.exchange .segmented { background:#091820; }
+.exchange .segmented button { text-transform:none; font-size:12px; padding:7px 8px; }
+.exchange .segmented button[aria-pressed=true] { background:#265348; color:#abffdc; }
+.route-bar { background:#14352f; color:#9af0ce; border:1px solid #2a5248; border-radius:10px; padding:12px; }
+.route-bar strong { margin-right:auto; }
+.exchange .button.primary { min-height:48px; }
+.order-stage { max-width:660px; }
+.order-stage .soft-panel { padding:18px; }
+.order-flow { border:1px solid #325651; padding:22px 14px; border-radius:14px; background:linear-gradient(115deg,#101f2a,#163933); display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.order-flow strong:last-child { color:var(--accent); text-align:right; }
+.order-flow svg { flex:none; }
+.recent-orders { margin:14px 0; }
+.chart-frame { min-width:0; gap:8px; }
+.chart-frame .segmented button { padding:5px 7px; font-size:11px; }
+.chart-values { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:11px; color:var(--muted); }
+.ohlc { width:100%; display:block; background:#07161f; border-radius:8px; cursor:crosshair; touch-action:pan-y; }
+.ohlc text { font-size:16px; fill:#bed7dc; }
+.plot-empty { padding:20px 10px; font-size:13px; background:#091922; border-radius:8px; }
+.modal:has(.expanded-plot) { width:min(1050px,calc(100vw - 24px)); }
+.expanded-plot .ohlc text { font-size:13px; }
+.expanded-plot .chart-values { font-size:14px; }
+@media(max-width:1080px) {
+  .exchange { grid-template-columns:33% minmax(0,1fr); }
+  .trade-grid { grid-template-columns:minmax(0,1fr); }
+  .trade-entry .swap-field { padding:12px; gap:6px; }
+  .exchange .swap-details { gap:10px; }
+}
+@media(max-width:800px) {
+  .exchange { grid-template-columns:minmax(0,1fr); }
+  .asset-rail { border-right:0; border-bottom:1px solid var(--border); gap:8px; }
+  .trade-main { padding:16px; }
+  .pool-metrics { padding:9px 0; gap:8px; }
+  .asset-rail .chart-frame>:not(:first-child) { display:none; }
+  .asset-rail #token-chart:target .chart-frame>* { display:flex; }
+  .asset-rail #token-chart { scroll-margin-top:80px; }
+  .board-row { grid-template-columns:minmax(0,1fr) minmax(0,.85fr) 16px; gap:8px; font-size:12px; padding-right:10px; }
+  .board-entry { grid-template-columns:35px minmax(0,1fr); }
+  .board-head { padding-left:35px; }
+  .board-row>:nth-child(n+3):nth-child(-n+5) { display:none; }
+  .board-row .row { gap:6px; }
+  .board-row .coin-art { width:27px; font-size:11px; }
+  .board-tools .choices { overflow:visible; }
+  .board-tools .choices button { font-size:12px; padding:8px; }
+  .token-board select { width:100%; }
+  .board-name small { max-width:95px; }
+  .exchange .swap-coin { font-size:12px; }
+  .order-flow { font-size:13px; }
+}
+@media(max-width:380px) {
+  .asset-rail,.trade-main { padding:12px; }
+  .exchange .swap-field { padding:12px; }
+  .exchange .swap-coin::before { display:none; }
+  .exchange .swap-coin { padding:7px; }
+  .board-name small { max-width:70px; }
+}

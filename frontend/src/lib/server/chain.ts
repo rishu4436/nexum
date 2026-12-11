@@ -229,6 +229,7 @@ export async function readLaunch(chain: Chain, id: string, project = projectForL
   return {
     id, network: chain.name, name: project?.metadata.name ?? (asset || "Cardano launch"),
     symbol: project?.metadata.symbol ?? (asset.slice(0, 12).toUpperCase() || "TOKEN"),
+    website: project?.metadata.website, x: project?.metadata.x,
     description: project?.metadata.description ?? "An on-chain NEXUM protected sale discovered by its launch ID.",
     policyId: sale.policyId, assetNameHex: terms.tokenNameHex, address: sale.address, founder: terms.founder,
     treasury: serializeAddressObj(terms.treasury, 0), supply: terms.supply.toString(), lotTokens: terms.lotTokens.toString(),
