@@ -240,7 +240,9 @@ function providerError(error: unknown): { status?: number; detail: string } {
 
 const bodyRejected = (error: unknown) => {
   const { status, detail } = providerError(error);
-  return (status === 400 || status === 422) && /MissingVKeyWitnesses|InvalidWitnesses|FeeTooSmall|MaxTxSize|ValueNotConserved/i.test(detail);
+  return (status === 400 || status === 422) &&
+    !/BadInputs|OutsideValidity|TranslationLogicMissingInput|UnknownInput/i.test(detail) &&
+    /MissingVKeyWitnesses|InvalidWitnesses|FeeTooSmall|MaxTxSize|ValueNotConserved/i.test(detail);
 };
 
 const observationState = (intent: Intent) => ({

@@ -2,7 +2,7 @@
 
 Configure `frontend/.env.local` using [the example](../frontend/.env.example). Set `CARDANO_NETWORK=preprod`, a supported provider and its server-side key. Run `just frontend` from the repository root. Use separate funded Preprod accounts for the founder and buyers, with enough test ADA for fees, deposits and collateral. Approve every transaction in the browser wallet after reviewing it.
 
-Set `NEXUM_NUFI_PREPROD=true` for an authorized Preprod application origin. The pinned NuFi SDK loads `https://wallet-testnet-staging.nu.fi` and requests Google through its CIP-30 provider. NuFi documents localhost support and mainnet domain allowlisting. Confirm hosted Preprod eligibility and any commercial terms with NuFi before a hosted rollout. [Official NuFi integration instructions](https://nufi.gitbook.io/developer-docs/nuficonnect-single-sign-on-sdk-for-cardano-dapps/instructions)
+Set `NEXUM_NUFI_PREPROD=true` for an authorized Preprod application origin before the Next.js build and at runtime. The pinned NuFi SDK loads `https://wallet-testnet-staging.nu.fi` and requests Google through its CIP-30 provider. NuFi documents localhost support and mainnet domain allowlisting. Confirm hosted Preprod eligibility and any commercial terms with NuFi before a hosted rollout. [Official NuFi integration instructions](https://nufi.gitbook.io/developer-docs/nuficonnect-single-sign-on-sdk-for-cardano-dapps/instructions)
 
 ## Wallet evidence
 

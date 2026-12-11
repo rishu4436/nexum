@@ -116,7 +116,7 @@ export async function publishedVesting(chain: Chain, project: Project, unit: str
   const [outputs, details] = await Promise.all([chain.provider.fetchUTxOs(project.vestingTx), chain.provider.get("txs/" + project.vestingTx)]);
   if (details?.hash !== project.vestingTx || details.valid_contract === false) return;
   const original = outputs.find((utxo) => utxo.input.outputIndex === project.vestingIndex && utxo.output.address === teamVestingAddress());
-  if (!original?.output.plutusData) return;
+  if (!original?.output.plutusData || original.output.scriptRef) return;
   const datum = readTeamVesting(original);
   const planned = project.vesting;
   if (datum.beneficiary.kind !== "key" || datum.beneficiary.hash !== deserializeAddress(planned.beneficiary).pubKeyHash ||
@@ -136,19 +136,16 @@ export async function publishedVesting(chain: Chain, project: Project, unit: str
       const action = await spendRedeemer(chain, spend.hash, cursor.input);
       if (!action || (action.constructor !== 0 && action.constructor !== 1)) return unavailable;
       if (action.constructor === 1) {
-        return action.validFrom >= datum.recoveryTime ? { ...unavailable, status: "recovered" as const, resolutionHash: spend.hash } : unavailable;
+        return action.validFrom > datum.recoveryTime ? { ...unavailable, status: "recovered" as const, resolutionHash: spend.hash } : unavailable;
       }
-      const progress = teamVestingProgress(datum, cursor, action.validFrom)[0];
-      const required = progress.remaining - progress.claimable;
+      const progress = teamVestingProgress(datum, original, action.validFrom)[0];
+      const required = progress.total - progress.claimable;
       if (required === 0n) return { ...unavailable, status: "claimed" as const, resolutionHash: spend.hash };
       const spendOutputs = await chain.provider.fetchUTxOs(spend.hash);
-      const initialDatum = JSON.stringify(datum, (_, value) => typeof value === "bigint" ? value.toString() : value);
-      const candidates = spendOutputs.filter((utxo) => {
-        const output = utxo.output;
+      const candidates = spendOutputs.filter(({ output }) => {
         const units = BigInt(output.amount.find((asset) => asset.unit === unit)?.quantity ?? "0");
-        if (output.address !== teamVestingAddress() || !output.plutusData || units < required || units > progress.remaining) return false;
-        try { return JSON.stringify(readTeamVesting(utxo), (_, value) => typeof value === "bigint" ? value.toString() : value) === initialDatum; }
-        catch { return false; }
+        return output.address === cursor.output.address && output.plutusData === original.output.plutusData && !output.scriptRef &&
+          output.amount.every((asset) => asset.unit === "lovelace" || asset.unit === unit) && units >= required;
       });
       if (candidates.length !== 1) return unavailable;
       cursor = candidates[0];

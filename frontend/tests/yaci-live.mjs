@@ -107,12 +107,28 @@ const { json: passport } = await request(`launches/${success.mint.saleId}/passpo
 assert.ok(passport.claims.some((claim) => claim.label === "Team vesting" && claim.status === "verified"));
 assert.equal((await request(`rewards/${buyer.address}`)).json.credits[0].points, 7);
 
+let low;
+for (let attempt = 0; attempt < 25 && !low; attempt++) {
+  low = (await request("wallet/" + buyer.address)).json.positions.find((row) => row.contributionHash === lowContribution.hash && row.observation === "verified");
+  if (!low) await wait(1300);
+}
+assert.ok(low, "Portfolio should reconcile a contribution even when its browser never requested confirmation");
+
+async function sendExternal(wallet, plan, label) {
+  try {
+    const submitted = await provider.submitTx(await wallet.signTx(plan.tx));
+    assert.equal(submitted, plan.txHash);
+  } catch (error) {
+    throw new Error("Yaci " + label + " submission failed" + (error?.status ? " (HTTP " + error.status + ")" : ""));
+  }
+}
+
 const chain = await resolveYaciNetwork(provider);
 const [, , failureAnchor, failureIndex] = failure.mint.saleId.split("-");
 const externalSale = new ProtectedSale({ version: 2, anchor: { txHash: failureAnchor, outputIndex: Number(failureIndex) },
   wallet: resolver.wallet, network: chain, provider });
 const outsideContribution = await externalSale.contribute(1n);
-await provider.submitTx(await resolver.wallet.signTx(outsideContribution.tx.tx));
+await sendExternal(resolver.wallet, outsideContribution.tx, "external contribution");
 for (let i = 0; i < 25; i++) {
   if ((await provider.get("txs/" + outsideContribution.tx.txHash).catch(() => null))?.hash === outsideContribution.tx.txHash) break;
   await wait(1250);
@@ -126,7 +142,7 @@ assert.equal(outside.json.status, "locked");
 const locker = new TeamVesting(chain, provider);
 const original = (await provider.fetchUTxOs(success.locked.hash)).find((utxo) => utxo.input.outputIndex === success.locked.outputIndex);
 const identical = await locker.lock(readTeamVesting(original), founder.wallet);
-await provider.submitTx(await founder.wallet.signTx(identical.tx));
+await sendExternal(founder.wallet, identical, "independent vesting lock");
 
 const firstView = (await request("wallet/" + beneficiary.address)).json.vesting.find((row) => row.launchId === success.mint.saleId);
 assert.equal(firstView.currentRef, success.locked.hash + "#" + success.locked.outputIndex, "A separate same-datum lock cannot replace the recorded original");
@@ -137,21 +153,18 @@ const progressed = (await request("wallet/" + beneficiary.address)).json.vesting
 assert.notEqual(progressed.currentRef, firstView.currentRef);
 assert.ok(BigInt(progressed.remaining) > 0n && BigInt(progressed.remaining) < 100n);
 
-let low;
-for (let attempt = 0; attempt < 25 && !low; attempt++) {
-  low = (await request("wallet/" + buyer.address)).json.positions.find((row) => row.contributionHash === lowContribution.hash && row.observation === "verified");
-  if (!low) await wait(1300);
+const closeDeadline = Date.now() + 190_000;
+while (Number((await provider.get("blocks/latest")).time) * 1000 < closes) {
+  assert.ok(Date.now() < closeDeadline, "Yaci did not advance to the close");
+  await wait(1500);
 }
-assert.ok(low, "Portfolio should reconcile a contribution even when its browser never requested confirmation");
-
-while (Number((await provider.get("blocks/latest")).time) * 1000 < closes) await wait(1500);
 const claimVesting = await execute(beneficiary, { action: "vesting-claim", saleId: success.mint.saleId });
 const recoverVesting = await execute(founder, { action: "vesting-recover", saleId: failure.mint.saleId });
 await execute(buyer, { action: "finalize", saleId: success.mint.saleId });
 await execute(buyer, { action: "finalize", saleId: failure.mint.saleId });
 const settlement = await execute(resolver, { action: "settle", saleId: success.mint.saleId, receipt: contribution.receipt });
 const externalRefund = await externalSale.refund(low.receipt);
-await provider.submitTx(await resolver.wallet.signTx(externalRefund.tx));
+await sendExternal(resolver.wallet, externalRefund, "external refund");
 for (let i = 0; i < 30; i++) {
   const indexed = await provider.get("txs/" + externalRefund.txHash).catch(() => null);
   if (indexed?.hash === externalRefund.txHash) break;

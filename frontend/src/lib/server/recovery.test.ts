@@ -69,6 +69,13 @@ describe("submissions with SQLite and a controlled provider", () => {
     expect(prepared(Date.now() + 1000, 500, intent.evidence.projectId).id).toBeTruthy();
   });
 
+  it("retains a possibly accepted hash when a spent input causes cascading validation errors", async () => {
+    const intent = pending();
+    chain.provider.submitTx.mockRejectedValue({ status: 400, message: "BadInputsUTxO; ValueNotConservedUTxO" });
+    expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain" });
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toHaveLength(1);
+  });
+
   it("keeps signed work locked after application expiry and releases it after verified ledger expiry", async () => {
     const now = Date.now();
     const review = prepared(now + 40);

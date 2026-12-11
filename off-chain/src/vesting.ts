@@ -81,7 +81,7 @@ export class TeamVesting {
 
   recover(utxo: UTxO, validFrom: number, payer: TxWallet) {
     const datum = readTeamVesting(utxo);
-    if (validFrom < datum.recoveryTime) throw new Error("The locker recovery window has not opened");
+    if (validFrom <= datum.recoveryTime) throw new Error("The locker recovery window has not opened");
     return this.builder.build(boundedVesting(cancelParts({ vestingUtxo: utxo, datum, validFrom }), validFrom), { payer });
   }
 }
