@@ -40,7 +40,7 @@ const config: NextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; frame-src 'self'" + nufiFrame },
         ],
       },
-      { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors ${[...embedOrigins].join(" ") || "'none'"}; base-uri 'self'; object-src 'none'` }] },
+      { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors 'self' ${[...embedOrigins].join(" ")}; base-uri 'self'; object-src 'none'` }] },
       { source: "/sdk/v1/nexum.js", headers: [{ key: "Cache-Control", value: "public, max-age=300" }] },
     ];
   },

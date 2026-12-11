@@ -25,7 +25,7 @@
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "open" });
     const css = document.createElement("style");
-    css.textContent = ":host{display:block;max-width:520px;font-family:system-ui,sans-serif}iframe{width:100%;min-height:590px;border:0;border-radius:12px}button,a{font:600 14px system-ui,sans-serif}button{padding:10px 14px;border:1px solid #7274f0;border-radius:8px;color:#fff;background:#5859db;cursor:pointer}a{display:inline-block;color:#6b60e0;padding:.4rem .2rem}dialog{width:min(92vw,520px);border:0;border-radius:12px;padding:10px;color:#f1f5fb;background:#101724}dialog::backdrop{background:#080a15b8}button:focus-visible,a:focus-visible{outline:2px solid #25ae9a;outline-offset:3px}";
+    css.textContent = ":host{display:block;max-width:520px;font-family:system-ui,sans-serif}iframe{width:100%;min-height:590px;border:0;border-radius:12px}button,a{font:600 14px system-ui,sans-serif}button{padding:10px 14px;border:1px solid #71f0c2;border-radius:8px;color:#08241e;background:#71f0c2;cursor:pointer}a{display:inline-block;color:#6b60e0;padding:.4rem .2rem}dialog{width:min(92vw,520px);border:0;border-radius:12px;padding:10px;color:#f1f5fb;background:#11212b}dialog::backdrop{background:#080a15b8}button:focus-visible,a:focus-visible{outline:2px solid #25ae9a;outline-offset:3px}";
     root.append(css);
     const iframe = document.createElement("iframe");
     iframe.title = "NEXUM protected sale checkout preview";
@@ -34,7 +34,7 @@
     iframe.loading = "lazy";
     iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation");
     const fallback = document.createElement("a");
-    fallback.textContent = "Open checkout on NEXUM";
+    fallback.textContent = "View sale on NEXUM";
     fallback.href = checkout.toString();
     fallback.target = "_blank";
     fallback.rel = "noopener noreferrer";

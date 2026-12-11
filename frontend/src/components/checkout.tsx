@@ -1,5 +1,6 @@
 "use client";
 
+import { phase } from "./directory";
 import Link from "next/link";
 import { ArrowRight, Check, CircleHelp, LockKeyhole, ShieldCheck, Timer, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -99,18 +100,20 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
     <button className={`button ${variant}`} disabled={step === "building" || Boolean(app.demo) || app.host.readOnly} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
     {!review && <ErrorNotice message={error} />}
     {review && <Modal title={review.title} onClose={close} suspended={step === "signing" && reviewWallet?.id === SOCIAL_WALLET}>
+      <div className="journey" aria-label="Transaction progress">{["Review","Wallet","Pending","Receipt"].map((title,i)=><span key={title} className={i<=(step==="confirmed"?3:step==="broadcasting"||step==="submitted"||step==="failed"?2:step==="signing"?1:0)?"lit":""}>{title}</span>)}</div>
       <ErrorNotice message={error} />
       {step === "broadcasting" || step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
-        {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={status?.status ?? "uncertain"} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Track this hash as the provider indexes the signed transaction."}</p></>}
+        {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={status?.status ?? "uncertain"} /><p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Checking whether the transaction landed. Don’t submit again while confirmation is pending."}</p></>}
         {status?.observation && <p className="small muted">Provider observation {status.observation}{status.observedAt ? " · " + new Date(status.observedAt).toLocaleTimeString() : ""}</p>}
         {status?.canRetry && <button className="button secondary" onClick={async () => { try { setStatus(await api<TransactionObservation>("transactions/retry", { hash: review.hash })); } catch (cause) { setError(walletMessage(cause)); } }}>Retry original signed transaction</button>}
+        <div className="soft-panel stack"><strong>{step==="confirmed"?"Transaction receipt":"Transaction details"}</strong><span>{review.title}</span><span>Network fee · {formatAda(review.fee)}</span><code className="break">{review.hash}</code></div>
         <Explorer tx={review.hash} network={app.network} /><Link className="button secondary" href={`/transactions/${review.hash}`}>Track transaction <ArrowRight size={16} /></Link>
       </div> : <div className="stack">
         <div className="row between"><span>Network fee</span><strong>{formatAda(review.fee)}</strong></div>
         {review.collateral && <div className="row between"><span>Plutus collateral</span><strong>{formatAda(review.collateral)}</strong></div>}
         <div className="row between"><span>Network</span><strong>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</strong></div>
         {app.wallet && <div className="row between"><span>Signing account</span><code title={app.wallet.address}>{shortId(app.wallet.address, 8)}</code></div>}
-        <details open><summary>Exact transaction outputs</summary><div className="outputs">{review.outputs.map((output, index) => <div key={index}><code title={output.address}>{shortId(output.address, 11)}</code>{output.value.map((value) => <span key={value.unit}>{value.unit === "lovelace" ? formatAda(value.quantity) : `${formatUnits(value.quantity)} · ${shortId(value.unit, 6)}`}</span>)}</div>)}</div></details>
+        <details open><summary>Exact transaction outputs</summary><div className="outputs">{review.outputs.map((output, index) => <div key={index}><code className="break">{output.address}</code>{output.value.map((value) => <span key={value.unit}>{value.unit === "lovelace" ? formatAda(value.quantity) : `${formatUnits(value.quantity)} · ${shortId(value.unit, 6)}`}</span>)}</div>)}</div></details>
         <p className="muted"><Timer size={14} /> Review expires at {new Date(review.expiresAt).toLocaleTimeString()}.</p>
         {review.ledgerExpiresAt && <p className="small muted">Ledger validity ends at {new Date(review.ledgerExpiresAt).toLocaleTimeString()}.</p>}
         {!error && app.wallet !== reviewWallet && <ErrorNotice message="The active wallet changed. Close this review and start a new one." />}
@@ -128,6 +131,13 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const remaining=BigInt(launch.capLots)-BigInt(launch.raisedLots);
+  const state=phase(launch);
+  const valid=/^[1-9]\d{0,7}$/.test(lots) && BigInt(lots)<=remaining;
+  const principal=valid?BigInt(lots)*BigInt(launch.lotLovelace):0n;
+  function change(value:string) {
+    setLots(value); setReviewed(null); setSuccess(false); setError("");
+  }
   async function quote() {
     setError(""); setReviewed(null); setLoading(true);
     try {
@@ -145,15 +155,28 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
 
   return <section className="panel checkout stack" aria-label="Contribute">
     <div className="row between"><h2>Contribute</h2><ShieldCheck size={19} className="accent" /></div>
-    <div className="field"><label htmlFor="lots">Whole lots</label><div className="input-with"><input id="lots" inputMode="numeric" value={lots} onChange={(event) => { setLots(event.target.value); setReviewed(null); setSuccess(false); }} /><span>LOTS</span></div></div>
+    {state==="Open" ? <>
+    <div className="row between wrap"><label htmlFor="lots">Whole lots</label><small>{formatUnits(remaining)} available</small></div>
+    <div className="lot-control"><button className="button secondary" disabled={loading || !valid || lots==="1"} aria-label="Remove one lot" onClick={()=>change(String(Number(lots)-1))}>−</button>
+      <input id="lots" inputMode="numeric" maxLength={8} value={lots} disabled={loading} onChange={event=>change(event.target.value)} />
+      <button className="button secondary" aria-label="Add one lot" disabled={loading || !valid || BigInt(lots)>=remaining || lots==="99999999"} onClick={()=>change(String(Number(lots)+1))}>+</button></div>
     <div className="row between"><span className="muted">Price per lot</span><strong>{formatAda(launch.lotLovelace)}</strong></div>
-    <div className="soft-panel row align-start"><LockKeyhole size={16} /><span>Funds stay in escrow. Claim tokens on success or recover your principal and deposit on failure.</span></div>
+    {!valid ? <ErrorNotice message="Choose whole lots within the remaining capacity."/> : <div className="stack checkout-review" aria-live="polite">
+      <div className="row between"><span>Principal</span><strong>{formatAda(principal)}</strong></div>
+      <div className="row between"><span>Refundable deposit</span><strong>{formatAda(launch.positionDeposit)}</strong></div>
+      <div className="row between total"><span>Locked before fees</span><strong>{formatAda(principal+BigInt(launch.positionDeposit))}</strong></div>
+      <div className="soft-panel stack"><div className="row"><LockKeyhole size={15}/>After finalization</div>
+        <div className="row between wrap"><span>Success</span><strong className="positive">{formatUnits(BigInt(lots)*BigInt(launch.lotTokens))} {launch.symbol}</strong></div>
+        <small>Plus the {formatAda(launch.positionDeposit)} deposit. Principal goes to the treasury.</small>
+        <div className="row between wrap"><span>Refund</span><strong>{formatAda(principal+BigInt(launch.positionDeposit))}</strong></div>
+      </div><small><CircleHelp size={14}/> {app.demo?"Virtual amounts only. No network fees.":"Network fees and any extra output ADA appear at wallet review."}</small>
+    </div>}</> : <div className="soft-panel stack"><h3>{state==="Full"?"Sale full · Awaiting close":state==="Resolved"?launch.status==="successful"?"Sale successful":"Sale below target":state}</h3><p>{state==="Resolved"?"Check your receipt for a claim or refund.":state==="Upcoming"?new Date(launch.opensAt).toUTCString():state==="Full"?"All lots are taken. Closes "+new Date(launch.closesAt).toUTCString():"Anyone can record the outcome after close."}</p><Link href="/portfolio" className="text-link">Track your contribution →</Link></div>}
     {success && <div role="status" className="notice success"><Check size={16} /> Virtual contribution recorded. <Link href="/portfolio">View positions</Link></div>}
     <ErrorNotice message={error} />
-    {reviewed && <div className="stack checkout-review"><div className="row between"><span>Principal</span><strong>{formatAda(reviewed.principal)}</strong></div><div className="row between"><span>Refundable deposit</span><strong>{formatAda(reviewed.deposit)}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{formatUnits(reviewed.allocation)} {launch.symbol}</strong></div><p className="small muted"><CircleHelp size={14} /> Wallet review includes network fees.</p></div>}
+    {reviewed && <div className="notice success">Quote ready · {reviewed.lots} lots · {formatAda(BigInt(reviewed.principal)+BigInt(reviewed.deposit))} before fees</div>}
     {reviewed && (launch.network === "demo"
       ? <button className="button primary full" onClick={simulate}>Simulate contribution <ArrowRight size={16} /></button>
       : <TransactionAction label="Review transaction" onConnect={onConnect} request={{ action: "contribute", saleId: launch.id, lots: reviewed.lots, stateTx: reviewed.stateTx ?? undefined, campaign }} />)}
-    {!reviewed && <button className="button primary full" disabled={loading || launch.status !== "open"} onClick={quote}>{loading ? "Reading sale state…" : launch.status === "open" ? "Get contribution quote" : "Contributions closed"} <ArrowRight size={16} /></button>}
+    {!reviewed && state==="Open" && <button className="button primary full" disabled={!valid || loading || launch.status !== "open"} onClick={quote}>{loading ? "Reading sale state…" : launch.status === "open" ? "Get contribution quote" : "Contributions closed"} <ArrowRight size={16} /></button>}
   </section>;
 }

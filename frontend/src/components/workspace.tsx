@@ -1,9 +1,10 @@
 "use client";
 
+import { Directory, phase } from "./directory";
 import Link from "next/link";
 import {
   Activity, ArrowRight, BookOpen, ChevronRight, CircleHelp, ExternalLink, Fingerprint,
-  LockKeyhole, Menu, Radar, Rocket, Search, ShieldCheck, Sparkles, Wallet, X,
+  Menu, Search, ShieldCheck, Sparkles, Wallet, X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,7 +12,7 @@ import { amountForLots, formatAda, formatUnits, launchId, quoteLaunch, type Laun
 import { newDemo, readDemoLaunches } from "@/lib/demo";
 import { discoverWallets, prepareSocialWallet, SOCIAL_WALLET, walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
-import { Back, Brand, Countdown, DemoEntry, Empty, ErrorNotice, Explorer, Funding, Heading, LaunchCard, Modal, navigation, Status, WalletButton } from "./ui";
+import { Back, Brand, Countdown, DemoEntry, Empty, ErrorNotice, Explorer, Funding, Heading, Modal, navigation, Status, WalletButton } from "./ui";
 import { Contribution, TransactionAction } from "./checkout";
 import { Asset, Earn, FindPosition, MarketCard, Portfolio, Rewards, TrackTransaction, Trade } from "./consumer";
 import { Studio, WidgetDocs } from "./studio";
@@ -35,7 +36,7 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   const active = ["launches", "passport", "buy"].includes(page) ? "/launches" : `/${page}`;
   let content;
   if (studio) content = <Studio section={id} projectId={sub} onConnect={openWallet} />;
-  else if (page === "launches" && !id) content = <Launches />;
+  else if (page === "launches" && !id) content = <Directory />;
   else if (["launches", "passport", "buy"].includes(page) && id) content = <LaunchPage id={id} view={page} query={query} onConnect={openWallet} />;
   else if (page === "trade") content = <Trade />;
   else if (page === "portfolio") content = id === "earn" ? <Earn /> : <Portfolio tracker={id === "tracker"} onConnect={openWallet} />;
@@ -49,25 +50,25 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
-    {app.demo && <div className="demo-bar"><span><Activity size={15} /> <strong>Demo mode</strong> · Virtual balances · Wallet actions are off</span><div className="row"><button onClick={() => app.setDemo(newDemo(Date.now()))}>Reset demo</button>{app.host.mode === "both"
+    {app.demo && <div className="demo-bar"><span><Activity size={15} /> <strong>Demo mode</strong> · Simulation · No wallet required</span><div className="row"><button onClick={() => app.setDemo(newDemo(Date.now()))}>Reset demo</button>{app.host.mode === "both"
       ? <button onClick={() => { app.setDemo(null); if (query.demo === "1") window.location.replace(window.location.pathname.startsWith("/buy/demo") ? "/launches" : window.location.pathname); }}>Exit demo <X size={13} /></button>
       : app.host.liveUrl && <a href={app.host.liveUrl}>Open Live site <ExternalLink size={13} /></a>}</div></div>}
     <header className="topbar"><div className="topbar-inner">
       <Brand />
-      {!studio && <nav className={`topnav ${mobileOpen ? "expanded" : ""}`} aria-label="App navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} aria-current={active === href ? "page" : undefined} href={href} onClick={() => setMobileOpen(false)}><Icon size={16} />{label}</Link>)}</nav>}
+      {!studio && <nav className={`topnav ${mobileOpen ? "expanded" : ""}`} aria-label="App navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} aria-current={active === href ? "page" : undefined} href={href} onClick={() => setMobileOpen(false)}><Icon size={16} />{label}</Link>)}{mobileOpen && <><button className="button secondary" onClick={()=>{setMobileOpen(false);setSearchOpen(true)}}>Find launches</button><button className="button secondary" onClick={()=>{setMobileOpen(false);setAssistantOpen(true)}}>Passport assistant</button></>}</nav>}
       {studio && <span className="studio-identifier">Creator Studio</span>}
       <div className="header-tools">
         <button className="icon-button search-trigger" aria-label="Find launches" onClick={() => setSearchOpen(true)}><Search size={19} /></button>
-        <span className="network-tag"><span />{app.demo ? "Demo" : app.network === "yaci" ? "Yaci" : "Preprod"}</span>
+        <span className="network-tag" title={app.demo ? "Simulation" : "Live · Test ADA"}><span />{app.demo ? "Demo" : app.network === "yaci" ? "Yaci" : "Preprod"}</span>
         <button className="icon-button ai-trigger" aria-label="Open Passport assistant" onClick={() => setAssistantOpen(true)}><Sparkles size={18} /></button>
         <Link href={studio ? "/" : "/studio"} className="studio-link">{studio ? "Back to App" : "Studio"} <ExternalLink size={13} /></Link>
-        {app.demo ? <Link href="/portfolio" className="button secondary wallet-button"><Wallet size={16} /><span>Demo wallet</span></Link> : <WalletButton address={app.wallet?.address} onClick={openWallet} />}
+        {app.demo ? <Link href="/portfolio" className="button secondary wallet-button" aria-label="Demo wallet"><Wallet size={16} /><span>Demo wallet</span></Link> : <WalletButton address={app.wallet?.address} onClick={openWallet} />}
         {!studio && <button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}><Menu size={22} /></button>}
       </div>
     </div></header>
     <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.host.mode === "live" && app.host.readOnly && <div className="notice" role="status">Connect a Cardano testnet wallet to view your receive address. Preprod transactions require provider and storage setup.</div>}{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{content}</main>
-    <footer className="footer"><span>NEXUM · Cardano DevX</span><Link href="/docs/widget">Integration docs <ArrowRight size={13} /></Link><a href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></footer>
-    {!studio && <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}><Icon size={18} />{label}</Link>)}</nav>}
+    <footer className="footer"><span>NEXUM · Cardano DevX</span><Link href="/#protection">How sales work</Link><Link href="/studio">Creator Studio</Link><Link href="/portfolio">Portfolio</Link><Link href="/docs/widget">Integration docs <ArrowRight size={13} /></Link><a href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></footer>
+    {!studio && <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.filter(item=>item.href!=="/rewards").map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}><Icon size={18} />{label}</Link>)}<button aria-expanded={mobileOpen} onClick={()=>{window.scrollTo(0,0);setMobileOpen(!mobileOpen)}}><Menu size={18}/>More</button></nav>}
     {walletOpen && <WalletDialog onClose={() => setWalletOpen(false)} />}
     {searchOpen && <SearchDialog onClose={() => setSearchOpen(false)} />}
     {assistantOpen && <Assistant onClose={() => setAssistantOpen(false)} sale={phaseLaunch(page, id)} />}
@@ -108,9 +109,12 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
       {app.wallet ? <><div className="soft-panel stack"><strong>{app.wallet.label}</strong><span>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><span className="muted">Receive address</span><code className="break">{app.wallet.address}</code><button className="button secondary" onClick={() => navigator.clipboard?.writeText(app.wallet!.address).catch(() => setError("Copy the receive address shown above."))}>Copy receive address</button></div>
         {app.network === "preprod" && (app.host.readOnly ? <p>Confirm that your wallet is set to Preprod. This view shows its receive address.</p> : <p>Fund this address with Preprod test ADA for the contribution, deposit, network fee, and script collateral. <a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Open Cardano testnet faucet</a></p>)}
         {app.wallet.id === SOCIAL_WALLET && <p className="small">Disconnect ends your NEXUM session and asks NuFi to sign out of the embedded wallet.</p>}
+        <button className="button primary" onClick={() => void app.disconnect()}>Switch wallet</button>
         <button className="button secondary" onClick={async () => { await app.disconnect(); onClose(); }}>Disconnect wallet</button></> : <>
+        <div className="soft-panel stack tight"><strong>{app.network === "yaci" ? "Local Yaci" : "Cardano Preprod · Test ADA"}</strong><p>Connecting won’t submit a transaction. You review each action separately.</p></div>
+        <h3>Open a wallet with NuFi</h3>
         {!app.health && (app.healthError ? <ErrorNotice message="NEXUM could not identify its network. Reload this page to try again." /> : <p role="status" className="small muted">Identifying the NEXUM network…</p>)}
-        <button className="button primary full" disabled={Boolean(busy) || !canUseGoogle} onClick={() => connect(SOCIAL_WALLET)}>Continue with Google <ChevronRight size={16} /></button>
+        <button className="button primary full" disabled={Boolean(busy) || !canUseGoogle} onClick={() => connect(SOCIAL_WALLET)}><span className="google-mark" aria-hidden="true">G</span>Continue with Google <ChevronRight size={16} /></button>
         {app.health && !app.health.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "NuFi Google onboarding requires a configured Preprod provider."}</p>}
         <h3>Connect an existing Cardano wallet</h3>
         {app.health && <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>}
@@ -131,9 +135,9 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   const exact = launchId.safeParse(query.trim());
   return <Modal title="Find launches or assets" onClose={onClose}><div className="stack">
     <div className="search-field"><Search size={18} /><input autoFocus aria-label="Search term" placeholder="Name, ticker, policy ID or launch ID" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-    {matches.slice(0, 8).map((launch) => <Link key={launch.id} className="search-result" href={`/launches/${launch.id}`} onClick={onClose}><span>{launch.name} <small>{launch.symbol}</small></span><ChevronRight size={16} /></Link>)}
-    {exact.success && !matches.length && <Link className="button secondary" href={`/launches/${exact.data}`} onClick={onClose}>Look up launch on chain <ArrowRight size={16} /></Link>}
-    {/^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(query.trim()) && <Link className="button secondary" href={`/assets/${query.trim()}`} onClick={onClose}>Look up exact asset unit <ArrowRight size={16} /></Link>}
+    {matches.slice(0, 8).map((launch) => <Link key={launch.id} className="search-result" href={`/launches/${launch.id}`} onClick={onClose}><span>{launch.name} <small>{launch.symbol} · {launch.policyId.slice(-8)||launch.id}</small></span><ChevronRight size={16} /></Link>)}
+    {!app.demo && exact.success && !matches.length && <Link className="button secondary" href={`/launches/${exact.data}`} onClick={onClose}>Look up launch on chain <ArrowRight size={16} /></Link>}
+    {!app.demo && /^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(query.trim()) && <Link className="button secondary" href={`/assets/${query.trim()}`} onClick={onClose}>Look up exact asset unit <ArrowRight size={16} /></Link>}
     {!matches.length && !exact.success && <p>No matching launches in this workspace.</p>}
   </div></Modal>;
 }
@@ -175,38 +179,11 @@ function Explore() {
     const items = (localStorage.getItem("nexum.watchlist") ?? "").split(",");
     setWatched(items.filter((item) => item === "ada" || /^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(item)).slice(0, 20));
   }, []);
-  const market = useData<{ asset: { price: number; change: number; observedAt: string } | null }>(app.demo ? null : "market");
-  const open = app.launches.filter((sale) => sale.status === "open");
-  const featured = open[0];
   return <>
-    <section className="hero"><div className="hero-content"><div className="eyebrow"><Radar size={16} /> Cardano launch terminal</div>
-      <h1>Explore with evidence.</h1><p>Discover token launches with transparent terms, on-chain escrow, and independent refunds.</p>
-      <div className="row wrap"><Link className="button primary" href="/launches">Explore launches <ArrowRight size={17} /></Link><DemoEntry variant="glass" /></div>
-    </div><div className="hero-art" aria-hidden="true"><div className="orbit outer" /><div className="orbit middle" /><div className="orbit inner" /><div className="art-core"><img src="/brand/nexum-mark.svg" alt="" width="82" height="82" /></div><span className="orbit-node one" /><span className="orbit-node two" /><span className="orbit-node three" /></div></section>
-    <div className="signal-strip">
-      <div><span className="signal-icon violet"><Rocket size={17} /></span><div><small>Open launches</small><strong>{app.loading ? "—" : open.length}</strong></div></div>
-      <div><span className="signal-icon teal"><LockKeyhole size={17} /></span><div><small>Settlement</small><strong>Protected escrow</strong></div></div>
-      <div><span className="signal-icon amber"><Activity size={17} /></span><div><small>{app.demo ? "Market mode" : "ADA · Mainnet reference"}</small><strong>{app.demo ? "Simulation" : market.data?.asset ? `$${market.data.asset.price.toFixed(3)}` : "Price unavailable"}</strong></div></div>
-      <div><span className="signal-icon violet"><Fingerprint size={17} /></span><div><small>Execution network</small><strong>{app.demo ? "Demo" : app.network === "yaci" ? "Yaci devnet" : "Cardano Preprod"}</strong></div></div>
-    </div>
-    <section className="section"><div className="section-heading"><div><h2>{app.demo ? "Sample launches" : "Protected launches"}</h2><p>Compare funding targets, price, and buyer protections.</p></div><Link href="/launches" className="text-link">View all <ArrowRight size={16} /></Link></div>
-      {featured ? <div className="three-grid">{app.launches.slice(0, 3).map((launch, index) => <LaunchCard key={launch.id} launch={launch} index={index} />)}</div> : <div className="dashboard-grid">
-        <Empty title={app.loading ? "Loading launches" : "No launches indexed yet"} description={app.catalogError || (app.availability === "unconfigured" ? "Published launches require a configured Preprod indexer." : "Published launches will appear here once their on-chain state is indexed.")}><DemoEntry label="Open demo" /></Empty>
-        <div className="panel protection stack"><span className="signal-icon teal"><ShieldCheck size={20} /></span><h3>Buyer protections</h3><div className="row align-start"><LockKeyhole size={16} /><span>Contributions stay in separate escrow positions.</span></div><div className="row align-start"><Fingerprint size={16} /><span>Verify price, supply, and sale outcome in the Launch Passport.</span></div><div className="row align-start"><ShieldCheck size={16} /><span>Unsuccessful sales allow refunds without founder approval.</span></div></div>
-      </div>}
-    </section>
+    <Directory home />
     {!app.demo && <section className="section"><MarketCard /></section>}
     {!app.demo && watched.length > 0 && <section className="section panel stack"><h2>Watchlist</h2>{watched.map((item) => <Link key={item} href={`/assets/${item}`} className="search-result"><span>{item === "ada" ? "Cardano · ADA" : `${item.slice(0, 14)}…${item.slice(-6)}`}</span><ArrowRight size={16} /></Link>)}</section>}
   </>;
-}
-
-function Launches() {
-  const app = useApp();
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
-  const found = findLaunches(app.launches, search).filter((launch) => filter === "all" || filter === (launch.status === "successful" || launch.status === "failed" ? "closed" : launch.status));
-  return <><Heading title="Launches" subtitle="Find fixed-price sales and review their verified terms." /><div className="row between wrap filter-bar"><div className="segmented" aria-label="Filter launches">{["all", "open", "upcoming", "closed"].map((value) => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value}</button>)}</div><div className="search-field"><Search size={17} /><input aria-label="Search launches" placeholder="Search by name, ticker, or policy" value={search} onChange={(event) => setSearch(event.target.value)} /></div></div>
-    {found.length ? <div className="three-grid">{found.map((launch, index) => <LaunchCard key={launch.id} launch={launch} index={index} />)}</div> : <Empty title={app.loading ? "Loading launches" : "No matching launches"} description={app.catalogError || "Try a different search."}><DemoEntry /></Empty>}</>;
 }
 
 export function useLaunch(id: string | undefined, demoPreview = false, explicitLive = false) {
@@ -218,7 +195,19 @@ export function useLaunch(id: string | undefined, demoPreview = false, explicitL
 }
 
 function Passport({ launch }: { launch: Launch }) {
+  const [copied,setCopied] = useState("");
   return <section className="panel stack passport"><div className="row between"><div className="row"><Fingerprint size={20} className="accent" /><h2>Launch Passport</h2></div><span className="muted small">{launch.network === "demo" ? "Sample claims" : "Chain evidence"}</span></div>
+    <p>Verification applies to individual facts. Project descriptions come from the creator.</p>
+    {launch.policyId && <details className="claim"><summary>Identity and payout addresses</summary>
+      {Object.entries({Policy:launch.policyId, Sale:launch.address,Treasury:launch.treasury,Founder:launch.founder}).map(([key,value])=><div key={key} className="claim-detail stack"><div className="row between"><strong>{key}</strong><button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied(key)}catch{setCopied("manual")}}}>{copied===key?"Copied":"Copy"}</button></div><code className="break">{value}</code></div>)}
+      {copied==="manual" && <p>Select the address above to copy it manually.</p>}</details>}
+    <details className="claim"><summary>Sale terms and deposits</summary><div className="claim-detail stack">
+      <span>{formatUnits(launch.lotTokens)} {launch.symbol} per lot · {formatAda(launch.lotLovelace)}</span>
+      <span>Sale inventory at mint · {formatUnits(amountForLots(launch.capLots,launch.lotTokens))} units</span>
+      <span>Returnable deposit · {formatAda(launch.positionDeposit)} per position</span>
+      <span>Opens {new Date(launch.opensAt).toUTCString()}</span><span>Closes {new Date(launch.closesAt).toUTCString()}</span>
+      <span>Local close · {new Date(launch.closesAt).toLocaleString()}</span>
+    </div></details>
     {launch.claims.map((claim) => <details className="claim" key={claim.label}><summary><span><strong>{claim.label}</strong><small>{claim.value}</small></span><Status value={claim.status} /></summary><div className="claim-detail"><p>{claim.detail}</p>{claim.txHash && <Explorer tx={claim.txHash} network={launch.network} />}</div></details>)}
   </section>;
 }
@@ -230,14 +219,14 @@ function LaunchPage({ id, view, query, onConnect }: { id: string; view: string; 
     return <><Back /><Empty title="Network mismatch" description="The checkout link belongs to a different network." /></>;
   }
   if (!launch) return <><Back /><Empty title={loading ? "Reading launch" : "Launch unavailable"} description={error || "Check the launch ID and selected site."}>{id.startsWith("demo-") && <DemoEntry label="Open demo" />}</Empty></>;
-  return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={launch.description}><Status value={launch.status} /></Heading>
+  return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={launch.description}><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></Heading>
     <div className="detail-grid"><div className="stack"><section className="panel launch-overview stack"><div className="row between"><div className="row"><span className="token-icon violet">{launch.symbol.slice(0, 2)}</span><div><h2>{launch.symbol} sale</h2><span className="muted">Fixed price · Escrow protected</span></div></div><span className="row small muted"><Countdown closesAt={launch.closesAt} /></span></div>
       <Funding launch={launch} /><div className="data-grid"><div><small>Cap</small><strong>{formatAda(amountForLots(launch.capLots, launch.lotLovelace))}</strong></div><div><small>Fixed supply</small><strong>{formatUnits(launch.supply)}</strong></div><div><small>{launch.network === "demo" ? "Close (UTC)" : "Close"}</small><strong>{launch.network === "demo" ? new Date(launch.closesAt).toLocaleString("en-US", { timeZone: "UTC" }) : new Date(launch.closesAt).toLocaleString()}</strong></div></div>
       {launch.stateTx && <div className="row between muted small wrap"><span>Indexed {new Date(launch.observedAt).toLocaleTimeString()}</span><Link className="text-link" href={`/assets/${launch.policyId}${launch.assetNameHex}`}>Asset identity <ArrowRight size={14} /></Link><Explorer tx={launch.stateTx} network={launch.network} /></div>}
     </section><Passport launch={launch} /></div>
-    <aside className="stack"><Contribution launch={launch} amount={query.lots} campaign={query.campaign} onConnect={onConnect} />
+    <aside className="stack"><Contribution key={launch.id} launch={launch} amount={query.lots} campaign={query.campaign} onConnect={onConnect} />
       {launch.network !== "demo" && launch.status === "awaiting-close" && Date.now() >= launch.closesAt && <section className="panel stack"><h3>Resolve sale outcome</h3><p>Any wallet can record the outcome after the deadline.</p><TransactionAction label="Finalize sale" request={{ action: "finalize", saleId: launch.id }} onConnect={onConnect} variant="secondary" /></section>}
-      {view !== "passport" && <Link href={`/passport/${launch.id}`} className="button secondary full"><BookOpen size={16} /> Open Passport <ArrowRight size={16} /></Link>}
+      {view !== "passport" && <Link href={`/passport/${launch.id}?${new URLSearchParams(query)}`} className="button secondary full"><BookOpen size={16} /> Open Passport <ArrowRight size={16} /></Link>}
     </aside></div>
   </>;
 }
@@ -255,5 +244,5 @@ function Embed({ id, query }: { id?: string; query: Record<string, string> }) {
   if (launch.network === "demo") params.set("demo", "1");
   const theme = query.theme === "light" ? "embed-light" : query.theme === "auto" ? "embed-auto" : "";
   const checkout = "/buy/" + launch.id + "?" + params.toString();
-  return <main className={`embed-shell ${theme}`}><section className="panel checkout stack"><div className="row between"><span className="row"><ShieldCheck className="accent" size={18} />{launch.network === "demo" ? "Demo preview" : launch.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><Status value={launch.status} /></div><h1>{launch.name}</h1><Funding launch={launch} /><label htmlFor="embed-lots">Whole lots</label><input id="embed-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /><div className="row between"><span>Contribution</span><strong>{quote ? formatAda(quote.principal) : "Unavailable"}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{quote ? `${formatUnits(quote.allocation)} ${launch.symbol}` : "—"}</strong></div>{quote && <><a className="button primary full" href={checkout} target="_blank" rel="noopener noreferrer">Review on NEXUM <ExternalLink size={16} /></a><a className="text-link" href={checkout} target="_top" rel="noopener noreferrer">Open checkout in this tab</a></>}<a href={`/passport/${launch.id}${launch.network === "demo" ? "?demo=1" : ""}`} target="_blank" rel="noopener noreferrer" className="text-link">Launch Passport <ExternalLink size={14} /></a></section></main>;
+  return <main className={`embed-shell ${theme}`}><section className="panel checkout stack"><div className="row between"><span className="row"><ShieldCheck className="accent" size={18} />{launch.network === "demo" ? "Demo preview" : launch.network === "yaci" ? "Local Yaci" : "Cardano Preprod"}</span><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></div><h1>{launch.name}</h1><Funding launch={launch} />{phase(launch)==="Open"?<><label htmlFor="embed-lots">Whole lots</label><input id="embed-lots" inputMode="numeric" value={lots} onChange={(event) => setLots(event.target.value)} /><div className="row between"><span>Contribution</span><strong>{quote ? formatAda(quote.principal) : "Unavailable"}</strong></div><div className="row between"><span>Conditional allocation</span><strong>{quote ? `${formatUnits(quote.allocation)} ${launch.symbol}` : "—"}</strong></div>{quote && <div className="row between"><span>Refundable deposit</span><strong>{formatAda(quote.deposit)}</strong></div>}{!quote && <p>Choose a whole lot count within remaining capacity.</p>}</>:<p>{phase(launch)==="Full"?"Sale full · Awaiting close":phase(launch)} · {new Date(launch.closesAt).toUTCString()}</p>}{quote && <><a className="button primary full" href={checkout} target="_blank" rel="noopener noreferrer">Review on NEXUM <ExternalLink size={16} /></a><a className="text-link" href={checkout} target="_top" rel="noopener noreferrer">Open checkout in this tab</a></>}<a href={`/passport/${launch.id}?${params}`} target="_blank" rel="noopener noreferrer" className="text-link">Launch Passport <ExternalLink size={14} /></a></section></main>;
 }

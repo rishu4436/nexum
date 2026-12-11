@@ -15,7 +15,7 @@ export const navigation = [
 
 export function Status({ value }: { value: string }) {
   const tone = ["successful", "verified", "confirmed", "open", "claimable"].includes(value) ? "good" :
-    ["failed", "contradicted"].includes(value) ? "bad" : ["upcoming", "awaiting-close", "stale", "submitted", "refundable"].includes(value) ? "warn" : "neutral";
+    ["failed", "contradicted"].includes(value) ? "bad" : ["upcoming", "full", "awaiting finalization", "awaiting-close", "stale", "submitted", "refundable"].includes(value) ? "warn" : "neutral";
   return <span className={`status ${tone}`}><span />{value.replaceAll("-", " ")}</span>;
 }
 
@@ -58,7 +58,7 @@ export function Modal({ title, children, onClose, suspended = false }: { title: 
 }
 
 export function WalletButton({ address, onClick }: { address?: string; onClick: () => void }) {
-  return <button className="button primary wallet-button" aria-label={address ? "Connected wallet" : "Connect wallet"} onClick={onClick}><Wallet size={16} /> <span>{address ? shortId(address, 5) : "Connect wallet"}</span></button>;
+  return <button className="button secondary wallet-button" aria-label={address ? "Connected wallet" : "Connect wallet"} onClick={onClick}><Wallet size={16} /> <span>{address ? shortId(address, 5) : "Connect wallet"}</span></button>;
 }
 
 export function DemoEntry({ label = "Try demo", variant = "secondary" }: { label?: string; variant?: "secondary" | "glass" }) {
@@ -75,10 +75,11 @@ export function Countdown({ closesAt }: { closesAt: number }) {
 }
 
 export function Funding({ launch }: { launch: Launch }) {
-  const pct = progress(launch.raisedLots, launch.minLots);
+  const pct = progress(launch.raisedLots, launch.capLots);
   return <div className="funding">
     <div className="row between"><strong>{formatAda(amountForLots(launch.raisedLots, launch.lotLovelace))}</strong><span className="muted">{formatAda(amountForLots(launch.minLots, launch.lotLovelace))} target</span></div>
-    <div className="progress" role="progressbar" aria-label="Share of funding target" aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
+    <small>{formatUnits(launch.raisedLots)} of {formatUnits(launch.capLots)} lots · {pct}% of capacity</small>
+    <div className="progress" role="progressbar" aria-label="Share of sale capacity" aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
   </div>;
 }
 

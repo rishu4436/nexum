@@ -12,7 +12,7 @@ export async function api<T>(path: string, input?: unknown): Promise<T> {
   const response = await fetch(`/api/${path}`, input === undefined ? { cache: "no-store" } : {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), cache: "no-store",
   });
-  const data = await response.json();
+  const data = await response.json().catch(() => { throw new Error("The network service is unavailable. Please retry shortly."); });
   if (!response.ok) throw new Error(data.error || "The request is unavailable");
   return data as T;
 }
@@ -77,7 +77,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
   const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
   const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : "health");
-  const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision);
+  const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision, "refresh-and-error");
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {

@@ -4,6 +4,9 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Redesign Explore, launch filtering, Passport, contribution review, wallet onboarding, Portfolio, Trade, Rewards and Studio for desktop and mobile. Add a capacity meter, explicit success and refund amounts, transaction lookup, and saved launch filters.
+- Add a browser-only Studio simulation, supply preview, session drafts, and widget sizing and theme previews. Keep public Demo and Preprod data separate.
+
 - Preload NuFi when the Preprod wallet chooser opens and show the Google approval steps while the widget starts. Keep the Studio wallet chooser within the mobile viewport and place the progress notice behind the NuFi widget.
 
 - Use Demeter by TxPipe for public Cardano Preprod. Keep the port key server-side, verify chain identity and protocol parameters, and retain signed transactions through throttling and delayed indexing.

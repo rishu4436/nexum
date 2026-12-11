@@ -6,7 +6,7 @@ test("public Explore and isolated buyer refund journey", async ({ page }) => {
   const health = await page.request.get("/api/health");
   expect(health.ok()).toBeTruthy();
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Explore with evidence." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Explore Cardano launches" })).toBeVisible();
   await page.getByRole("button", { name: "Try demo", exact: true }).click();
   await expect(page.getByText("Demo mode", { exact: true })).toBeVisible();
   await page.getByRole("article").filter({ hasText: "Arcline Protocol" }).getByRole("link", { name: "View launch" }).click();
@@ -67,4 +67,38 @@ test("external widget renders and opens first-party checkout", async ({ page, co
   await expect(popup).toHaveURL(/\/buy\/demo-arc\?/);
   expect(Object.fromEntries(new URL(popup.url()).searchParams)).toMatchObject({ lots: "3", network: "demo", demo: "1" });
   await expect(popup.getByLabel("Whole lots")).toHaveValue("3");
+});
+
+test("directory preserves selections and updates the quote on quantity changes", async ({page})=>{
+  await page.goto("/?demo=1");
+  const search=page.getByLabel("Search launches");
+  await page.getByRole("button",{name:"Save Arcline Protocol"}).click();
+  await page.getByRole("button",{name:"Saved",exact:true}).click();
+  await expect(page.locator(".sale-row:not(.labels)")).toHaveCount(1);
+  await search.fill("ARC");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await page.getByLabel("Add one lot").click();
+  await expect(page.getByText("100 ARC",{exact:true})).toBeVisible();
+  await expect(page.getByText("23 ADA",{exact:true})).toHaveCount(2);
+  await page.goBack();
+  await expect(search).toHaveValue("ARC");
+  await expect(page.getByRole("button",{name:"Saved",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"Filters"}).click();
+  await page.getByLabel("From (ADA per lot)").fill("10");
+  await page.getByLabel("To (ADA per lot)").fill("5");
+  await expect(page.getByRole("button",{name:"Apply filters"})).toBeDisabled();
+});
+
+test("demo creator can preview a supply split and a widget without authentication",async({page})=>{
+  await page.goto("/studio/new?demo=1");
+  await page.getByLabel("Project name").fill("Garden");
+  await page.getByLabel("Ticker").fill("GRDN");
+  await page.getByLabel("Project description").fill("Community garden tools");
+  await page.getByRole("button",{name:"Continue"}).click();
+  await page.getByLabel("On-chain token name").fill("Garden");
+  await expect(page.getByText("90,000",{exact:true})).toHaveCount(2);
+  await page.getByRole("link",{name:"Distribution",exact:true}).click();
+  await expect(page.frameLocator('iframe[title="Demo widget"]').getByLabel("Whole lots")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Connect wallet"})).toHaveCount(0);
 });

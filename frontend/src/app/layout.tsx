@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AppProvider } from "@/components/state";
 import { hostSettings } from "@/lib/host";
 import "./globals.css";
+import "./handbook.css";
 
 export const metadata: Metadata = {
   title: { default: "NEXUM · Cardano Launch Terminal", template: "%s · NEXUM" },
