@@ -203,7 +203,7 @@ td { font-size: 13px; }
 .chip:hover { background: #2d3855; }
 .modal { color: var(--text); background: #111927; width: min(550px, calc(100vw - 26px)); padding: 0; border: 1px solid #414e6c; border-radius: 12px; box-shadow: 0 28px 90px #000b; }
 .modal::backdrop { background: #050911bd; backdrop-filter: blur(4px); }
-.wallet-startup { position: fixed; z-index: 101; inset: auto 12px max(12px, env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100vw - 24px); margin-inline: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.wallet-startup { position: fixed; z-index: 99; inset: auto 12px max(12px, env(safe-area-inset-bottom)) auto; width: min(380px, calc(100vw - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .modal-head { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); }
 .modal-body { padding: 17px 18px 20px; }
 .outputs { max-height: 230px; overflow-y: auto; display: grid; gap: 8px; padding-top: 8px; }
@@ -267,7 +267,7 @@ td { font-size: 13px; }
   .page { padding: 20px 16px 32px; }
   .footer { margin-bottom: 55px; }
   .detail-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .creator-layout { grid-template-columns: 1fr; gap: 15px; }
+  .creator-layout { grid-template-columns: minmax(0, 1fr); gap: 15px; }
   .creator-menu { position: static; }
   .creator-menu nav { display: flex; overflow-x: auto; }
   .creator-menu nav a { white-space: nowrap; }

@@ -4,6 +4,8 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Preload NuFi when the Preprod wallet chooser opens and show the Google approval steps while the widget starts. Keep the Studio wallet chooser within the mobile viewport and place the progress notice behind the NuFi widget.
+
 - Use Demeter by TxPipe for public Cardano Preprod. Keep the port key server-side, verify chain identity and protocol parameters, and retain signed transactions through throttling and delayed indexing.
 
 - Allow extension wallets to connect and display their receive address on the read-only Live site while Preprod transaction access is pending.

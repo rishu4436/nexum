@@ -18,6 +18,8 @@ Set `NEXUM_NUFI_PREPROD=true` for an authorized Preprod application origin befor
 
 ## Wallet evidence
 
+Choose **Continue with Google**, then wait for the NuFi panel. Select **Allow** inside NuFi to open Google account selection. On desktop the panel opens in the lower-left corner. On narrow screens it can take over the viewport.
+
 | Wallet or path | Implemented | Evidence required for Preprod approval |
 | --- | --- | --- |
 | NuFiConnect Google | Official SDK 0.7.1, responsive iframe and application-controlled sign-out | Authorized Google account, working OAuth on the chosen origin, funded embedded wallet, Studio proof and transaction approvals in Chromium. Android Chrome requires a device run. |

@@ -41,6 +41,20 @@ for (const width of [320, 375, 390]) test("mobile navigation, source boundaries,
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test.describe("mobile Studio", () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("keeps the wallet chooser inside the visible viewport", async ({ page }) => {
+    await page.goto("/studio");
+    await page.evaluate(() => document.fonts.ready);
+    await page.getByRole("banner").getByRole("button", { name: "Connect wallet" }).click();
+    const dialog = page.getByRole("dialog", { name: "Connect Cardano wallet" });
+    const google = dialog.getByRole("button", { name: "Continue with Google" });
+    await expect(google).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  });
+});
+
 test("external widget renders and opens first-party checkout", async ({ page, context }) => {
   await page.goto(process.env.NEXUM_WIDGET_TEST_ORIGIN || "http://localhost:4174");
   const frame = page.frameLocator('iframe[title="NEXUM protected sale checkout preview"]');

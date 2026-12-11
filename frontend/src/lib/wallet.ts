@@ -60,7 +60,7 @@ export function normalizePaymentAddress(value: string) {
 let socialSdk: typeof import("@nufi/dapp-client-core").default | undefined;
 let socialAttempt = 0;
 
-async function loadSocialWallet(signal?: AbortSignal) {
+export async function prepareSocialWallet(signal?: AbortSignal) {
   if (socialSdk) return socialSdk;
   const [{ default: sdk }, { initNufiDappCardanoSdk }] = await Promise.all([
     import("@nufi/dapp-client-core"), import("@nufi/dapp-client-cardano"),
@@ -78,7 +78,7 @@ export async function walletEntry(id: string, network: ChainName, socialEnabled:
   if (id === SOCIAL_WALLET) {
     if (network !== "preprod" || !socialEnabled) throw new Error("NuFi Google onboarding is unavailable on this network");
     if (restore) return;
-    await loadSocialWallet(signal);
+    await prepareSocialWallet(signal);
   }
   for (let attempt = 0; attempt < 12; attempt++) {
     signal?.throwIfAborted();

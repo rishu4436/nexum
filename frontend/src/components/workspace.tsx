@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { amountForLots, formatAda, formatUnits, launchId, quoteLaunch, type Launch } from "@/lib/domain";
 import { newDemo, readDemoLaunches } from "@/lib/demo";
-import { discoverWallets, SOCIAL_WALLET, walletMessage } from "@/lib/wallet";
+import { discoverWallets, prepareSocialWallet, SOCIAL_WALLET, walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
 import { Back, Brand, Countdown, DemoEntry, Empty, ErrorNotice, Explorer, Funding, Heading, LaunchCard, Modal, navigation, Status, WalletButton } from "./ui";
 import { Contribution, TransactionAction } from "./checkout";
@@ -84,6 +84,10 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState("");
   const [installed, setInstalled] = useState(() => discoverWallets());
   const active = useRef<AbortController | null>(null);
+  const canUseGoogle = !app.wallet && app.network === "preprod" && Boolean(app.health?.nufiEnabled);
+  useEffect(() => {
+    if (canUseGoogle) void prepareSocialWallet().catch(() => { /* The connect action can retry initialization. */ });
+  }, [canUseGoogle]);
   useEffect(() => {
     const timer = window.setInterval(() => setInstalled(discoverWallets()), 500);
     return () => {
@@ -106,7 +110,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
         {app.wallet.id === SOCIAL_WALLET && <p className="small">Disconnect ends your NEXUM session and asks NuFi to sign out of the embedded wallet.</p>}
         <button className="button secondary" onClick={async () => { await app.disconnect(); onClose(); }}>Disconnect wallet</button></> : <>
         {!app.health && (app.healthError ? <ErrorNotice message="NEXUM could not identify its network. Reload this page to try again." /> : <p role="status" className="small muted">Identifying the NEXUM network…</p>)}
-        <button className="button primary full" disabled={Boolean(busy) || !app.health?.nufiEnabled} onClick={() => connect(SOCIAL_WALLET)}>Continue with Google <ChevronRight size={16} /></button>
+        <button className="button primary full" disabled={Boolean(busy) || !canUseGoogle} onClick={() => connect(SOCIAL_WALLET)}>Continue with Google <ChevronRight size={16} /></button>
         {app.health && !app.health.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "NuFi Google onboarding requires a configured Preprod provider."}</p>}
         <h3>Connect an existing Cardano wallet</h3>
         {app.health && <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>}
@@ -115,7 +119,7 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
       </>}
     </div>
   </Modal>{busy === SOCIAL_WALLET && <div className="wallet-startup notice">
-    <span role="status">Waiting for NuFi…</span>
+    <span role="status">Opening NuFi. Select <strong>Allow</strong> in NuFi, then choose your Google account.</span>
     <button className="button secondary" onClick={() => active.current?.abort(new Error("Wallet connection cancelled."))}>Cancel wallet connection</button>
   </div>}</>;
 }

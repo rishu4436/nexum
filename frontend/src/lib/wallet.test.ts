@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { connectSocialWallet, connectWallet, discoverWallets, normalizePaymentAddress, textHex, walletEntry, type BrowserWallet } from "./wallet";
+import { connectSocialWallet, connectWallet, discoverWallets, normalizePaymentAddress, prepareSocialWallet, textHex, walletEntry, type BrowserWallet } from "./wallet";
 
-const widget = vi.hoisted(() => ({ hideWidget: vi.fn() }));
-vi.mock("@nufi/dapp-client-core", () => ({ default: { init: vi.fn(), getWidgetApi: async () => widget } }));
+const { widget, sdkInit } = vi.hoisted(() => ({ widget: { hideWidget: vi.fn() }, sdkInit: vi.fn() }));
+vi.mock("@nufi/dapp-client-core", () => ({ default: { init: sdkInit, getWidgetApi: async () => widget } }));
 vi.mock("@nufi/dapp-client-cardano", () => ({ initNufiDappCardanoSdk: vi.fn() }));
 
 const enterprise = "60" + "12".repeat(28);
@@ -64,6 +64,20 @@ describe("shared wallet boundary", () => {
 });
 
 describe("NuFi startup lifecycle", () => {
+  it("preloads the SDK once and waits for explicit approval before starting the wallet request", async () => {
+    const enable = vi.fn().mockResolvedValue(stub());
+    vi.stubGlobal("window", { cardano: { nufiSSO: { enable } } });
+    try {
+      await Promise.all([prepareSocialWallet(), prepareSocialWallet()]);
+      expect(sdkInit).toHaveBeenCalledTimes(1);
+      expect(enable).not.toHaveBeenCalled();
+      await expect(connectSocialWallet("preprod", true)).resolves.toMatchObject({ id: "nufiSSO" });
+      expect(enable).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("times out an unresolved provider, ignores a cancelled late result, and reconnects", async () => {
     vi.useFakeTimers();
     const stalled = Promise.withResolvers<BrowserWallet>();
