@@ -22,7 +22,7 @@ export function MarketChart({points,symbol,loading,error,demo}:{points:Point[];s
   const width=Math.min(16,(right-left)/data.length*.64);
   const selected=hover!==null?data[hover]??latest:latest;
   const line=data.slice(4).map((_,i)=>x(i+4)+","+y(data.slice(i,i+5).reduce((s,p)=>s+p.close,0)/5)).join(" ");
-  const summary=selected && <div className="chart-values"><span>{new Date(selected.time).toLocaleString()}</span>
+  const summary=selected && <div className="chart-values"><span>{new Date(selected.time).toISOString().slice(0,16).replace("T"," ")+" UTC"}</span>
     <span>O {number(selected.open)}</span><span>H {number(selected.high)}</span><span>L {number(selected.low)}</span><span>C {number(selected.close)}</span></div>;
   const plot=latest && data.length>1?<svg className="ohlc" viewBox="0 0 760 286" role="img" aria-label={symbol+" price candles in ADA"} tabIndex={0}
     onPointerMove={e=>{const box=e.currentTarget.getBoundingClientRect(); focus(Math.max(0,Math.min(data.length-1,Math.floor(((e.clientX-box.left)/box.width*760-left)/(right-left)*data.length))));}}
@@ -36,7 +36,7 @@ export function MarketChart({points,symbol,loading,error,demo}:{points:Point[];s
     })}
     {sma && <polyline points={line} fill="none" stroke="#fdc46d" strokeWidth={2}/>}
     {hover!==null && data[hover] && <path d={"M"+x(hover)+" 8 V"+bottom+" M12 "+y(data[hover].close)+" H650"} stroke="#b5d9d3" strokeDasharray="4 4"/>}
-    {[0,Math.floor(data.length/2),data.length-1].map((i,j)=><text key={j} x={j===0?12:j===1?320:650} y="278" textAnchor={j===0?"start":j===1?"middle":"end"}>{new Date(data[i].time).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</text>)}
+    {[0,Math.floor(data.length/2),data.length-1].map((i,j)=><text key={j} x={j===0?12:j===1?320:650} y="278" textAnchor={j===0?"start":j===1?"middle":"end"}>{new Date(data[i].time).toISOString().slice(11,16)}</text>)}
   </svg>:<p className="plot-empty">{loading?"Reading reserve history…":error || "Too few observations for this interval. Choose a shorter interval or check again later."}</p>;
   const tools=<div className="row wrap between"><div className="segmented">{[5,15,60,240].map(m=><button key={m} onClick={()=>{interval(m);focus(null);}} aria-pressed={m===minutes}>{m<60?m+"m":m/60+"h"}</button>)}</div>
     <div className="segmented"><button onClick={()=>average(!sma)} aria-pressed={sma} disabled={data.length<5}>SMA 5</button><button aria-pressed={fib} onClick={()=>retrace(!fib)}>Fib</button>

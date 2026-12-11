@@ -5,7 +5,7 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 ## Unreleased
 
 - Show Cardano registry and on-chain logos by exact Preprod asset ID across discovery, Trade, receipts, launches, checkout and Portfolio. Add founder logo uploads and isolated Demo previews to Studio.
-- Keep the ADA/USD reference chart on the Cardano asset page. Trade shows only the selected pool’s price history and Explore no longer repeats the ADA market summary.
+- Keep the ADA/USD reference chart on the Cardano asset page. Trade shows only the selected pool’s price history with consistent UTC timestamps and Explore no longer repeats the ADA market summary.
 
 - Add a searchable Preprod pool directory, favorites, token identity, founder-supplied website and X account, reserve charts, balance shortcuts and in-place swap confirmation. Preserve signed order recovery on the originating browser with encrypted records, including after reload. Add an isolated virtual exchange to Demo.
 

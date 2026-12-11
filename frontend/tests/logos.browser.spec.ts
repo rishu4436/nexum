@@ -20,3 +20,15 @@ test("Trade displays exact logos and only its selected pool history",async({page
   await expect(page.getByText("ADA/USD price history")).toHaveCount(0);
   await expect(page.getByText("Mainnet reference market")).toHaveCount(0);
 });
+
+test("Demo chart times use the same UTC scale across time zones",async({browser})=>{
+  const page=await browser.newPage({timezoneId:"Asia/Kolkata",locale:"en-IN"});
+  try{
+    const errors:string[]=[];
+    page.on("pageerror",error=>errors.push(error.message));
+    await page.goto("/trade?demo=1");
+    await expect(page.locator(".chart-values").first()).toContainText(/\d{2}:\d{2} UTC/);
+    await expect(page.locator(".ohlc").first()).toBeVisible();
+    expect(errors).toEqual([]);
+  }finally{await page.close();}
+});
