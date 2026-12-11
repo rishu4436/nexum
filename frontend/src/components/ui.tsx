@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowDownUp, ArrowLeft, ArrowRight, CircleAlert, Compass, ExternalLink, Gauge, Gift, LayoutGrid, Rocket, Wallet, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { amountForLots, formatAda, formatUnits, progress, shortId, type Launch } from "@/lib/domain";
 import { useApp } from "./state";
@@ -70,7 +70,14 @@ export function DemoEntry({ label = "Try demo", variant = "secondary" }: { label
 }
 
 export function Countdown({ closesAt }: { closesAt: number }) {
-  const hours = Math.max(0, Math.ceil((closesAt - Date.now()) / 3_600_000));
+  const [now,setNow]=useState<number>();
+  useEffect(()=>{
+    setNow(Date.now());
+    const timer=window.setInterval(()=>setNow(Date.now()),60000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  if(now===undefined) return <span>—</span>;
+  const hours = Math.max(0, Math.ceil((closesAt - now) / 3_600_000));
   return <span>{hours === 0 ? "Ended" : hours >= 24 ? `${Math.floor(hours / 24)}d ${hours % 24}h` : `${hours}h left`}</span>;
 }
 

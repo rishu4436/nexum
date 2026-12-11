@@ -124,7 +124,7 @@ function DraftForm({ address }: { address: string }) {
   const [busy, setBusy] = useState(false);
   const [vesting, setVesting] = useState(false);
   const [fields, setFields] = useState<Fields>(() => {
-    const now = Date.now();
+    const now = app.demo?.startedAt ?? Date.now();
     return { name: "", symbol: "", description: "", token: "", supply: "100000", lotTokens: "100", price: "2", minimum: "10", cap: "100", opens: isoInput(now), closes: isoInput(now + 24 * 3_600_000), treasury: address, beneficiary: "", vestUnits: "1000", vestStart: isoInput(now + 24 * 3_600_000), vestEnd: isoInput(now + 8 * 24 * 3_600_000), recovery: isoInput(now + 30 * 24 * 3_600_000) };
   });
   const cacheKey="nexum.draft."+(app.demo?"demo":app.network)+"."+address;
@@ -195,7 +195,7 @@ function DraftForm({ address }: { address: string }) {
       <div className="row between wrap total">Unallocated <strong>{formatUnits(available)}</strong></div>
       {available<0n && <p className="negative">Allocation exceeds supply.</p>}
       <p>{fields.lotTokens} units per lot at {fields.price} ADA</p>
-      <small>Opens {new Date(fields.opens).toUTCString()}<br/>Closes {new Date(fields.closes).toUTCString()}</small>
+      {restored && <small>Opens {new Date(fields.opens).toUTCString()}<br/>Closes {new Date(fields.closes).toUTCString()}</small>}
       {vesting && <><p>Vesting requires a separate funded lock.</p><code className="break">{fields.beneficiary}</code><small>{new Date(fields.vestStart).toUTCString()} to {new Date(fields.vestEnd).toUTCString()}</small></>}
       {previewSaved && <p className="positive" role="status">Simulation complete. No token was minted.</p>}
     </aside></div>

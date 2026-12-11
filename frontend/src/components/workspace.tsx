@@ -194,6 +194,12 @@ export function useLaunch(id: string | undefined, demoPreview = false, explicitL
   return { launch: demoSale ?? lookup.data, error: lookup.error, loading: lookup.loading };
 }
 
+function LocalClose({ time }: { time: number }) {
+  const [text,setText]=useState("");
+  useEffect(()=>setText(new Date(time).toLocaleString()),[time]);
+  return text ? <span>Local close · {text}</span> : null;
+}
+
 function Passport({ launch }: { launch: Launch }) {
   const [copied,setCopied] = useState("");
   return <section className="panel stack passport"><div className="row between"><div className="row"><Fingerprint size={20} className="accent" /><h2>Launch Passport</h2></div><span className="muted small">{launch.network === "demo" ? "Sample claims" : "Chain evidence"}</span></div>
@@ -206,7 +212,7 @@ function Passport({ launch }: { launch: Launch }) {
       <span>Sale inventory at mint · {formatUnits(amountForLots(launch.capLots,launch.lotTokens))} units</span>
       <span>Returnable deposit · {formatAda(launch.positionDeposit)} per position</span>
       <span>Opens {new Date(launch.opensAt).toUTCString()}</span><span>Closes {new Date(launch.closesAt).toUTCString()}</span>
-      <span>Local close · {new Date(launch.closesAt).toLocaleString()}</span>
+      <LocalClose time={launch.closesAt}/>
     </div></details>
     {launch.claims.map((claim) => <details className="claim" key={claim.label}><summary><span><strong>{claim.label}</strong><small>{claim.value}</small></span><Status value={claim.status} /></summary><div className="claim-detail"><p>{claim.detail}</p>{claim.txHash && <Explorer tx={claim.txHash} network={launch.network} />}</div></details>)}
   </section>;
@@ -221,7 +227,7 @@ function LaunchPage({ id, view, query, onConnect }: { id: string; view: string; 
   if (!launch) return <><Back /><Empty title={loading ? "Reading launch" : "Launch unavailable"} description={error || "Check the launch ID and selected site."}>{id.startsWith("demo-") && <DemoEntry label="Open demo" />}</Empty></>;
   return <><Back /><Heading title={view === "passport" ? `${launch.name} Passport` : launch.name} subtitle={launch.description}><Status value={phase(launch)==="Full"?"full":phase(launch)==="Awaiting finalization"?"awaiting finalization":launch.status} /></Heading>
     <div className="detail-grid"><div className="stack"><section className="panel launch-overview stack"><div className="row between"><div className="row"><span className="token-icon violet">{launch.symbol.slice(0, 2)}</span><div><h2>{launch.symbol} sale</h2><span className="muted">Fixed price · Escrow protected</span></div></div><span className="row small muted"><Countdown closesAt={launch.closesAt} /></span></div>
-      <Funding launch={launch} /><div className="data-grid"><div><small>Cap</small><strong>{formatAda(amountForLots(launch.capLots, launch.lotLovelace))}</strong></div><div><small>Fixed supply</small><strong>{formatUnits(launch.supply)}</strong></div><div><small>{launch.network === "demo" ? "Close (UTC)" : "Close"}</small><strong>{launch.network === "demo" ? new Date(launch.closesAt).toLocaleString("en-US", { timeZone: "UTC" }) : new Date(launch.closesAt).toLocaleString()}</strong></div></div>
+      <Funding launch={launch} /><div className="data-grid"><div><small>Cap</small><strong>{formatAda(amountForLots(launch.capLots, launch.lotLovelace))}</strong></div><div><small>Fixed supply</small><strong>{formatUnits(launch.supply)}</strong></div><div><small>{launch.network === "demo" ? "Close (UTC)" : "Close"}</small><strong>{launch.network === "demo" ? new Date(launch.closesAt).toISOString().slice(0,16).replace("T"," ") : new Date(launch.closesAt).toLocaleString()}</strong></div></div>
       {launch.stateTx && <div className="row between muted small wrap"><span>Indexed {new Date(launch.observedAt).toLocaleTimeString()}</span><Link className="text-link" href={`/assets/${launch.policyId}${launch.assetNameHex}`}>Asset identity <ArrowRight size={14} /></Link><Explorer tx={launch.stateTx} network={launch.network} /></div>}
     </section><Passport launch={launch} /></div>
     <aside className="stack"><Contribution key={launch.id} launch={launch} amount={query.lots} campaign={query.campaign} onConnect={onConnect} />
