@@ -1,6 +1,18 @@
 # Verify NEXUM on Cardano Preprod
 
-Configure `frontend/.env.local` using [the example](../frontend/.env.example). Set `CARDANO_NETWORK=preprod`, a supported provider and its server-side key. Run `just frontend` from the repository root. Use separate funded Preprod accounts for the founder and buyers, with enough test ADA for fees, deposits and collateral. Approve every transaction in the browser wallet after reviewing it.
+In the [Demeter console](https://console.demeter.run), create a Cardano **Preprod** Blockfrost-compatible port and copy the port's API key. Put the settings below in the ignored `frontend/.env.local` using [the environment example](../frontend/.env.example).
+
+```dotenv
+CARDANO_NETWORK=preprod
+CARDANO_PROVIDER=demeter
+DEMETER_API_KEY=
+```
+
+Paste the port key after the equals sign. The server uses the Demeter Preprod endpoint with its authentication header. Hosted Live requires the same server-side settings and persistent storage for `NEXUM_DATA_DIR`. [Demeter API documentation](https://demeter.run/docs/blockfrost)
+
+When the Live frontend is hosted separately, set `NEXUM_LIVE_API_ORIGIN` at frontend build time to the HTTPS backend origin and set `NEXUM_APP_ORIGIN` on the backend to the canonical public frontend origin. The browser keeps the same-origin API and session cookie. Give the backend persistent storage before enabling transactions.
+
+Run `just frontend` from the repository root. Use separate funded Preprod founder, buyer, beneficiary and resolver accounts, with enough test ADA for fees, deposits and collateral. Review each transaction in the selected browser wallet before approving it.
 
 Set `NEXUM_NUFI_PREPROD=true` for an authorized Preprod application origin before the Next.js build and at runtime. The pinned NuFi SDK loads `https://wallet-testnet-staging.nu.fi` and requests Google through its CIP-30 provider. NuFi documents localhost support and mainnet domain allowlisting. Confirm hosted Preprod eligibility and any commercial terms with NuFi before a hosted rollout. [Official NuFi integration instructions](https://nufi.gitbook.io/developer-docs/nuficonnect-single-sign-on-sdk-for-cardano-dapps/instructions)
 
@@ -20,6 +32,15 @@ Set `NEXUM_NUFI_PREPROD=true` for an authorized Preprod application origin befor
 4. After close, finalize both sales. Claim tokens on the successful sale and refund the failed sale from the buyer's wallet. Verify the exact treasury output in the successful transaction and the full principal and deposit in the refund.
 5. Connect the separate beneficiary to Portfolio, find the original lock and confirm the claim. Confirm locker recovery separately as configured. Record the public explorer links, policy IDs, validator addresses, output references, browser and wallet versions, and confirmations against the exact release commit.
 
-Check `/api/health` for the configured network and `/api/ready` for a live provider read. The server verifies the provider genesis and selected wallet inputs on Preprod before preparing a transaction. An empty testnet wallet still needs funding to prove the network. Keep provider keys and wallet recovery phrases outside documentation and Git.
+## Provider and recovery evidence
 
-Preprod transactions and browser-wallet evidence are pending. See [local Yaci evidence](STATUS.md).
+1. Check `/api/health` for Preprod configuration and `/api/ready` for network magic 1, a recent indexed block and usable protocol parameters through the server adapter.
+2. Confirm address UTxOs, transaction output references, inline datum and datum CBOR by hash. For a spent output, verify the original output's spending hash and match the spending transaction's input to that exact output reference.
+3. Build a protected contribution or vesting claim to exercise transaction evaluation. A successful signing review needs execution budgets. Record the original hash, review and approve it in the wallet, then verify the provider acknowledged the same hash and the index lists the expected output and a valid transaction.
+4. Keep a signed intent pending while a transaction or its outputs are temporarily missing. The ledger validity bound limits re-broadcast of the stored bytes. Once the bound closes, keep polling the original hash. A public index 404 alone cannot expire signed work.
+
+Demeter can return empty 401 and 429 responses. The server backs off after throttling. Evaluation uses ten requests of the port allowance. Address and epoch data can lag around 20 seconds. Transaction, script and asset reads may be cached for several minutes. Confirm related indexes agree before treating an output as spent. [Demeter quotas and caching](https://demeter.run/docs/blockfrost#rate-limits)
+
+Authorized Preprod reads verified network magic 1, the current chain tip, protocol parameters and Plutus cost models. Public transaction `790af2a49203104cdfd4dc8cf26c17ba96bd6f23931e78f0b8799dd1749539d5` demonstrated populated live UTxO reads, inline datum and CBOR retrieval, and a spending input matching `7dd2a81333a4399771348266650607daa28cee873be4d55f9668e9df2dfc64ed#1` in address history. Record NEXUM-signed Preprod transactions separately from these provider checks and the [local Yaci evidence](STATUS.md).
+
+Koios can be evaluated later as an independent Preprod read source. Reconcile conflicting results before using either provider to release a signed intent. The current app uses Demeter for public reads and submission. [Cardano Koios documentation](https://developers.cardano.org/docs/get-started/koios/)

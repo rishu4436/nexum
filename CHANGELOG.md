@@ -4,6 +4,8 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Use Demeter by TxPipe for public Cardano Preprod. Keep the port key server-side, verify chain identity and protocol parameters, and retain signed transactions through throttling and delayed indexing.
+
 - Allow extension wallets to connect and display their receive address on the read-only Live site while Preprod transaction access is pending.
 - Separate hosted Demo and Live sites. Demo stays in simulation, and the Live preview ignores Demo state and disables signing until Preprod setup is ready.
 - Preserve signed submission evidence through contradictory provider errors, delayed transaction outputs, and restarts after provider acceptance. Recover finite ledger bounds from verified legacy transaction bytes.

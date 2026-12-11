@@ -35,6 +35,12 @@ export async function GET(request: NextRequest, context: Context) {
     if (route === "ready") {
       rateLimit(request, "chain-readiness", 30);
       const chain = await getChain();
+      if (chain.name === "preprod") {
+        const parameters = await chain.provider.fetchProtocolParameters().catch(() => null);
+        if (!parameters || parameters.minFeeA <= 0 || parameters.maxTxSize <= 0) {
+          throw new HttpError(503, "Demeter Preprod protocol parameters are unavailable");
+        }
+      }
       return json({ ok: true, network: chain.name, observedAt: chain.now });
     }
     if (route === "launches" && !id) {

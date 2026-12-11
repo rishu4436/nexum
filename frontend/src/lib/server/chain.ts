@@ -1,19 +1,20 @@
 import "server-only";
 
 import {
-  BlockfrostProvider, YaciProvider, deserializeAddress, serializeAddressObj, toMeshUtxo,
+  YaciProvider, deserializeAddress, serializeAddressObj, toMeshUtxo,
   type NetworkInput, type TxWallet, type UTxO,
 } from "@meshsdk/core";
 import {
   ProtectedSale, readTeamVesting, resolveYaciNetwork, teamVestingAddress, teamVestingProgress,
 } from "nexum-off-chain";
+import { DemeterProvider, validDemeterKey } from "nexum-off-chain/node";
 
 import { chainName, formatAda, formatUnits, parseLaunchId, statusAt, type BeneficiaryVesting, type ChainName, type Launch, type PassportClaim } from "../domain";
 import { indexedSpend, spendLookup, spendRedeemer } from "./chain-evidence";
 import { type Project, projectForLaunch } from "./db";
 import { HttpError } from "./http";
 
-export type Provider = YaciProvider | BlockfrostProvider;
+export type Provider = YaciProvider | DemeterProvider;
 export interface Chain {
   name: ChainName;
   provider: Provider;
@@ -36,10 +37,23 @@ function loopback(value: string) {
 
 export function providerConfigured() {
   const chain = configuredNetwork();
-  const provider = process.env.CARDANO_PROVIDER || "blockfrost";
+  const provider = process.env.CARDANO_PROVIDER || (chain === "yaci" ? "yaci" : "demeter");
   if (chain === "yaci") return provider === "yaci";
-  const key = process.env.CARDANO_PROVIDER_API_KEY?.trim() ?? "";
-  return provider === "blockfrost" ? /^preprod[A-Za-z0-9]+$/.test(key) : provider === "demeter" && /^[a-z0-9-]{8,80}$/.test(key);
+  return provider === "demeter" && validDemeterKey(process.env.DEMETER_API_KEY?.trim() ?? "");
+}
+
+let preprod: { key: string; provider: DemeterProvider; genesis?: Promise<void> } | undefined;
+
+function verifiedPreprod(key: string) {
+  if (preprod?.key !== key) preprod = { key, provider: new DemeterProvider("preprod", key) };
+  const state = preprod;
+  state.genesis ??= state.provider.get("genesis").then((genesis) => {
+    if (Number(genesis?.network_magic) !== 1) throw new HttpError(503, "The Demeter port is on a different Cardano network");
+  }).catch((error: unknown) => {
+    state.genesis = undefined;
+    throw error;
+  });
+  return state;
 }
 
 async function chainClock(provider: Provider) {
@@ -67,15 +81,14 @@ export async function getChain(): Promise<Chain> {
       return { name, provider, network, ...clock };
     }
 
-    const key = process.env.CARDANO_PROVIDER_API_KEY!.trim();
-    const provider = new BlockfrostProvider(process.env.CARDANO_PROVIDER === "demeter"
-      ? `https://${key}.cardano-preprod.blockfrost-m1.demeter.run/api/v0`
-      : key);
-    const [genesis, clock] = await Promise.all([provider.get("genesis"), chainClock(provider)]);
-    if (Number(genesis?.network_magic) !== 1) throw new HttpError(503, "The configured index does not identify as Cardano Preprod");
+    const { provider, genesis } = verifiedPreprod(process.env.DEMETER_API_KEY!.trim());
+    const [clock] = await Promise.all([chainClock(provider), genesis]);
     return { name, provider, network: "preprod", ...clock };
   } catch (error) {
     if (error instanceof HttpError) throw error;
+    const status = (error as { status?: number } | null)?.status;
+    if (name === "preprod" && status === 401) throw new HttpError(503, "Demeter refused the configured Preprod port key");
+    if (name === "preprod" && status === 429) throw new HttpError(503, "Demeter request limit reached. Try again shortly.");
     throw new HttpError(503, "The configured Cardano provider is unavailable");
   }
 }

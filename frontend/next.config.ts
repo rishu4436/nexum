@@ -20,6 +20,15 @@ const config: NextConfig = {
   turbopack: { root: resolve(process.cwd(), "..") },
   serverExternalPackages: ["@meshsdk/core", "@meshsdk/core-cst", "nexum-off-chain"],
   outputFileTracingExcludes: { "/*": ["./.nexum/**/*", "./.env.local"] },
+  async rewrites() {
+    const backend = process.env.NEXUM_LIVE_API_ORIGIN?.trim();
+    if (process.env.NEXUM_HOST_MODE !== "live" || !backend) return [];
+    const url = new URL(backend);
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+      throw new Error("NEXUM_LIVE_API_ORIGIN must be an HTTPS origin");
+    }
+    return { beforeFiles: [{ source: "/api/:path*", destination: `${url.origin}/api/:path*` }] };
+  },
   async headers() {
     return [
       {

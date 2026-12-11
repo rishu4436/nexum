@@ -23,7 +23,7 @@ const hashFor = () => (++next).toString(16).padStart(64, "0");
 
 function prepared(expires = Date.now() + 10_000, ledgerEnd: number | null = 400, projectId = hashFor()) {
   const hash = hashFor();
-  const id = saveIntent({ hash, network: "yaci", owner: "owner", action: "initialize", cbor: "a0", expires, ledgerStart: 1, ledgerEnd,
+  const id = saveIntent({ hash, network: chainContext.name, owner: "owner", action: "initialize", cbor: "a0", expires, ledgerStart: 1, ledgerEnd,
     evidence: { projectId, output: { address: "target", index: 0, lovelace: "8" } } })!;
   return intentById(id)!;
 }
@@ -41,6 +41,7 @@ function index(hash: string) {
 }
 
 beforeEach(() => {
+  chain.name = "yaci";
   chain.slot = 200;
   chain.provider.get.mockReset().mockRejectedValue({ status_code: 404 });
   chain.provider.fetchUTxOs.mockReset();
@@ -128,6 +129,23 @@ describe("submissions with SQLite and a controlled provider", () => {
     chain.slot = 425;
     expect(await confirmTransaction(chainContext, intentById(intent.id)!)).toMatchObject({ status: "expired" });
     expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toEqual([]);
+  });
+
+  it("preserves signed Preprod work when Demeter throttles and returns repeated 404s after ledger expiry", async () => {
+    chain.name = "preprod";
+    const intent = pending();
+    chain.slot = 950;
+    chain.provider.get.mockRejectedValueOnce({ status: 429 }).mockRejectedValueOnce({ status: 404 });
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "uncertain", observation: "unavailable", canRetry: false });
+    expect(await retryTransaction(intent)).toMatchObject({ status: "uncertain", observation: "missing", canRetry: false });
+    expect(intentById(intent.id)?.signed).toBe("84cafe");
+    expect(pendingProjectIntents(intent.evidence.projectId!, "initialize")).toHaveLength(1);
+    index(intent.hash);
+    expect(await retryTransaction(intent)).toMatchObject({ status: "confirmed", observation: "indexed", canRetry: false });
+    chain.provider.get.mockRejectedValueOnce({ status: 404 });
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "unknown", observation: "unavailable", canRetry: false });
+    expect(await confirmTransaction(chainContext, intent)).toMatchObject({ status: "confirmed", observation: "indexed", canRetry: false });
+    expect(chain.provider.submitTx).not.toHaveBeenCalled();
   });
 
   it("uses a fenced lease and the existing SQLite bytes after interruption", async () => {

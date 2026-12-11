@@ -302,10 +302,14 @@ export async function confirmTransaction(chain: Chain, intent: Intent) {
     detail = await chain.provider.get("txs/" + intent.hash);
   } catch (error) {
     if (providerError(error).status !== 404) return observed(intent.status === "confirmed" ? "unknown" : intent.status, "unavailable");
-    if (intent.confirmedSlot !== null || intent.status === "confirmed") return observed("unknown", "rolled-back");
+    if (intent.confirmedSlot !== null || intent.status === "confirmed") {
+      return observed("unknown", chain.name === "preprod" ? "unavailable" : "rolled-back");
+    }
     if (intent.acceptedAt !== null) return observed("unknown", "missing");
-    const safetySlots = chain.name === "preprod" ? 120 : 12;
-    if (intent.ledgerEnd !== null && chain.slot >= intent.ledgerEnd + safetySlots) return observed("expired", "missing");
+    // A cached or delayed public index cannot prove that the ledger rejected this hash.
+    if (chain.name === "yaci" && intent.ledgerEnd !== null && chain.slot >= intent.ledgerEnd + 12) {
+      return observed("expired", "missing");
+    }
     return observed(intent.status, "missing");
   }
   if (detail?.hash !== intent.hash) return observed("unknown", "unavailable");
