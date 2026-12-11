@@ -35,7 +35,7 @@
 .campaign-body{padding:0 20px 20px;position:relative;display:grid;gap:13px}
 .campaign-body>.row:first-child>.asset-logo{margin-top:-28px;box-shadow:0 0 0 5px var(--surface)}
 .campaign-body>.row:first-child>.row{padding-top:9px}
-.campaign-body h2 small{font-size:13px}
+.campaign-name{font:650 20px/1.2 var(--display-font);overflow-wrap:anywhere}.campaign-name small{font-size:13px}
 .brand-facts{padding-top:14px;border-top:1px solid var(--border)}
 .brand-facts span,.wallet-line span{display:grid;min-width:0}
 .brand-facts b{font-size:13px;overflow-wrap:anywhere}

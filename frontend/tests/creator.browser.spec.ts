@@ -26,6 +26,7 @@ test("a branded Magic Link carries the channel and credits only a simulated cont
   const checkout=context.waitForEvent("page");
   await page.getByRole("link",{name:"Open checkout"}).click();
   const buyer=await checkout;
+  await expect(buyer.getByRole("heading",{name:"Arcline Protocol"})).toHaveCount(1);
   await expect(buyer.getByLabel("Whole lots")).toHaveValue("2");
   expect(Object.fromEntries(new URL(buyer.url()).searchParams)).toMatchObject({network:"demo",demo:"1",campaign:await channel.inputValue(),accent:"#ff91bf"});
   await buyer.reload();
@@ -52,6 +53,9 @@ test("floating widget carries both handoffs, closes and rejects a mismatched net
   });
   const toggle=page.getByRole("button",{name:"Toggle NEXUM launch"});
   await toggle.click();
+  const direct=page.getByRole("link",{name:"Open checkout on NEXUM"});
+  await expect(direct).toBeVisible();
+  expect(Object.fromEntries(new URL((await direct.getAttribute("href"))!).searchParams)).toMatchObject({network:"demo",lots:"3",campaign:"spring"});
   const frame=page.frameLocator("iframe");
   for(const [name,path] of [["Review on NEXUM","buy"],["Launch Passport","passport"]]){
     const href=await frame.getByRole("link",{name}).getAttribute("href");

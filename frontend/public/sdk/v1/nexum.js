@@ -38,7 +38,7 @@
     iframe.loading = "lazy";
     iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation");
     const fallback = document.createElement("a");
-    fallback.textContent = "View sale on NEXUM";
+    fallback.textContent = "Open checkout on NEXUM";
     fallback.href = checkout.toString();
     fallback.target = "_blank";
     fallback.rel = "noopener noreferrer";

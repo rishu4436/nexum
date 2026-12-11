@@ -95,7 +95,7 @@ export function CampaignHero({launch,query,design,visit=false}:{launch:Launch;qu
   return <div className="campaign-hero" style={skin(design)}>
     <div className="campaign-art">{image?<img alt="" src={image}/>:<svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">{Array.from({length:19},(_,i)=><path key={i} d={`M-20 ${90+i*4} C125 ${190-i*11},300 ${-140+i*12},415 ${28+i*4} S560 ${154-i*9},650 ${-10+i*5}`}/>)}</svg>}</div>
     <div className="campaign-body"><div className="row between"><LaunchLogo launch={launch} size={62}/><div className="row"><span className="network-tag">{app.demo?"Demo":launch.network}</span><Share path={"/buy/"+launch.id+"?"+params} title={launch.symbol}/></div></div>
-      <div className="row between wrap"><h2>{launch.name} <small> {launch.symbol}</small></h2><div className="row wrap">
+      <div className="row between wrap"><strong className="campaign-name">{launch.name} <small> {launch.symbol}</small></strong><div className="row wrap">
       {website&&<a className="text-link" target="_blank" rel="noopener noreferrer" href={website}><Globe size={15}/> Website</a>}
       {x&&<a className="text-link" target="_blank" rel="noopener noreferrer" href={"https://x.com/"+x}>𝕏 @{x}</a>}
       {asset&&launch.network!=="yaci"&&<Link href={"/trade?asset="+asset+(app.demo?"&demo=1":"")} className="text-link">View market <ArrowUpRight size={15}/></Link>}</div></div>
