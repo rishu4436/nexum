@@ -5,6 +5,7 @@ import { CampaignHero, useBrand, cover, skin } from "./campaign";
 import {campaignId} from "@/lib/distribution";
 import { TokenLogo, LaunchLogo } from "./token-logo";
 import { cleanDescription } from "@/lib/logos";
+import { MainnetBoard } from "./mainnet-markets";
 import { Directory, phase } from "./directory";
 import Link from "next/link";
 import {
@@ -19,7 +20,7 @@ import { discoverWallets, prepareSocialWallet, SOCIAL_WALLET, walletMessage } fr
 import { api, useApp, useData } from "./state";
 import { Back, Brand, Countdown, DemoEntry, Empty, ErrorNotice, Explorer, Funding, Heading, Modal, navigation, Status, WalletButton } from "./ui";
 import { Contribution, TransactionAction } from "./checkout";
-import { Asset, Earn, FindPosition, Portfolio, Rewards, TrackTransaction, Trade } from "./consumer";
+import { MainnetTrade, Asset, Earn, FindPosition, Portfolio, Rewards, TrackTransaction, Trade } from "./consumer";
 import { Studio, WidgetDocs } from "./studio";
 
 export function Workspace({ route, query }: { route: string[]; query: Record<string, string> }) {
@@ -36,13 +37,15 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
     if (app.host.mode === "both" && app.demoLoaded && query.demo === "1" && !app.demo && page !== "embed" && !liveHandoff) app.enterDemo();
   }, [query.demo, app.demoLoaded, app.demo, app.enterDemo, app.host.mode, page, id]);
 
-  if (page === "embed") return <Embed key={JSON.stringify([id,query.lots])} id={id} query={query} />;
+  if (page === "embed" && !app.host.mainnet) return <Embed key={JSON.stringify([id,query.lots])} id={id} query={query} />;
   const studio = page === "studio";
-  const active = ["launches", "passport", "buy"].includes(page) ? "/launches" : `/${page}`;
+  const active = page==="app"?"/":page==="markets"||page==="assets"?"/trade":["launches", "passport", "buy"].includes(page) ? "/launches" : `/${page}`;
   let content;
   if (studio) content = <Studio section={id} projectId={sub} onConnect={openWallet} />;
   else if (page === "launches" && !id) content = <Directory />;
-  else if (["launches", "passport", "buy"].includes(page) && id) content = <LaunchPage id={id} view={page} query={query} onConnect={openWallet} />;
+  else if (!app.host.mainnet && ["launches", "passport", "buy"].includes(page) && id) content = <LaunchPage id={id} view={page} query={query} onConnect={openWallet} />;
+  else if (app.host.mainnet && (["trade","markets","assets"].includes(page))) content = <MainnetTrade key={JSON.stringify([query.pool,query.asset,id,query.order])} asset={page==="assets"?id:query.asset} poolId={query.pool} orderId={query.order} onConnect={openWallet}/>;
+  else if (app.host.mainnet && (["positions","transactions","buy","passport","embed"].includes(page) || (page==="launches" && id) || (page==="portfolio" && id))) content = <Empty title="Protected launch tools" description="Launch creation, protected contributions and claims are available on Cardano Preprod."><DemoEntry/></Empty>;
   else if (page === "trade") content = <Trade onConnect={openWallet} asset={query.asset} orderId={query.order} />;
   else if (page === "portfolio") content = id === "earn" ? <Earn /> : <Portfolio tracker={id === "tracker"} onConnect={openWallet} />;
   else if (page === "rewards") content = <Rewards onConnect={openWallet} />;
@@ -50,11 +53,12 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   else if (page === "transactions" && id) content = <TrackTransaction id={id} />;
   else if (page === "assets" && id) content = <Asset id={id} />;
   else if (page === "docs" && id === "widget") content = <WidgetDocs />;
-  else if (!page) content = <Explore />;
+  else if (!page || page === "app") content = <Explore />;
   else content = <Empty title="Page unavailable" description="This address does not match a NEXUM workspace."><Link className="button secondary" href="/">Back to Explore</Link></Empty>;
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
+    {app.host.mainnet && <div className="demo-bar"><span><strong>Live · Cardano Mainnet</strong> · ADA</span><DemoEntry/></div>}
     {app.host.preprodDemo && <div className="demo-bar"><span><strong>Demo · Cardano Preprod</strong> · Test ADA</span>
       {app.host.liveUrl && <a href={app.host.liveUrl}>Mainnet markets ↗</a>}</div>}
     {app.demo && <div className="demo-bar"><span><Activity size={15} /> <strong>Demo mode</strong> · Simulation · No wallet required</span><div className="row"><button onClick={() => {
@@ -69,14 +73,14 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
       {studio && <span className="studio-identifier">Creator Studio</span>}
       <div className="header-tools">
         <button className="icon-button search-trigger" aria-label="Find launches" onClick={() => setSearchOpen(true)}><Search size={19} /></button>
-        <span className="network-tag" title={app.demo ? "Simulation" : "Live · Test ADA"}><span />{app.demo ? "Demo" : app.network === "yaci" ? "Yaci" : "Preprod"}</span>
+        <span className="network-tag" title={app.demo ? "Simulation" : app.host.mainnet?"Live · ADA":"Live · Test ADA"}><span />{app.demo ? "Demo" : app.host.mainnet ? "Mainnet" : app.network === "yaci" ? "Yaci" : "Preprod"}</span>
         <button className="icon-button ai-trigger" aria-label="Open Passport assistant" onClick={() => setAssistantOpen(true)}><Sparkles size={18} /></button>
         <Link href={studio ? "/" : "/studio"} className="studio-link">{studio ? "Back to App" : "Studio"} <ExternalLink size={13} /></Link>
         {app.demo ? <button onClick={openWallet} className="button secondary wallet-button" aria-label="Demo wallet"><Wallet size={16} /><span>Demo wallet</span></button> : <WalletButton address={app.wallet?.address} onClick={openWallet} />}
         {!studio && <button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}><Menu size={22} /></button>}
       </div>
     </div></header>
-    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.host.mode === "live" && app.host.readOnly && <div className="notice" role="status">Connect a Cardano testnet wallet to view your receive address. Preprod transactions require provider and storage setup.</div>}{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{!page && app.host.preprodDemo && <section className="panel widget-callout"><div><h2>Put a swap on your website</h2><p>Preview a Preprod token swap and copy the embed for your project.</p></div><Link className="button primary" href="/widgets">Build your widget →</Link></section>}{content}</main>
+    <main id="main" className={`page ${studio ? "studio-page" : ""}`}>{app.host.mode === "live" && !app.host.mainnet && app.host.readOnly && <div className="notice" role="status">Connect a Cardano testnet wallet to view your receive address. Preprod transactions require provider and storage setup.</div>}{app.walletNotice && !app.demo && <div className="notice" role="status">{app.walletNotice}</div>}{(!page || page==="app") && (app.host.preprodDemo || app.host.mainnet) && <section className="panel widget-callout"><div><h2>Put a swap on your website</h2><p>Preview a {app.host.mainnet?"Mainnet":"Preprod"} token swap and copy the embed for your project.</p></div><Link className="button primary" href="/widgets">Build your widget →</Link></section>}{content}</main>
     <footer className="footer"><span>NEXUM · Cardano DevX</span><Link href="/#protection">How sales work</Link><Link href="/studio">Creator Studio</Link><Link href="/portfolio">Portfolio</Link><Link href="/docs/widget">Integration docs <ArrowRight size={13} /></Link><a href="https://github.com/rishu4436/nexum" target="_blank" rel="noreferrer">Source <ExternalLink size={12} /></a></footer>
     {!studio && <nav className="mobile-nav" aria-label="Mobile navigation">{navigation.filter(item=>item.href!=="/rewards").map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active === href ? "page" : undefined}><Icon size={18} />{label}</Link>)}<button aria-expanded={mobileOpen} onClick={()=>{window.scrollTo(0,0);setMobileOpen(!mobileOpen)}}><Menu size={18}/>More</button></nav>}
     {walletOpen && (app.demo ? <Modal title="Demo wallet" onClose={()=>setWalletOpen(false)}><DemoWalletDesk close={()=>setWalletOpen(false)}/></Modal> : <WalletDialog onClose={() => setWalletOpen(false)} />)}
@@ -126,7 +130,7 @@ export function WalletDialog({ onClose }: { onClose: () => void }) {
         </section>
         <section className="wallet-choice stack tight"><div className="row between"><h3>External wallets</h3><small>CIP-30</small></div>
         {installed.length>3&&<input placeholder="Find a wallet" aria-label="Find a wallet" value={search} onChange={e=>setSearch(e.target.value)}/>}
-        {app.health && <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : "Cardano Preprod"}.</p>}
+        {app.health && <p>Use a compatible CIP-30 browser on {app.network === "yaci" ? "your local Yaci chain" : app.host.mainnet?"Cardano Mainnet":"Cardano Preprod"}.</p>}
         {installed.length ? installed.filter(v=>installed.length<=3||v.name.toLowerCase().includes(search.trim().toLowerCase())).map(({ id, name }) => <button key={id} disabled={Boolean(busy) || !app.health} className="button secondary full" onClick={() => connect(id)}><Wallet size={16} /> {busy === id ? "Waiting for wallet…" : name}<ChevronRight size={16} /></button>) : <div className="notice"><CircleHelp size={16} /> No CIP-30 extension detected in this browser. Unlock Eternl, Lace, or another compatible extension and keep this dialog open.</div>}
         </section>
         {app.host.mode === "both" ? <button className="button secondary" onClick={() => { app.enterDemo(); onClose(); }}>Open demo instead</button> : <DemoEntry />}
@@ -141,6 +145,7 @@ export function WalletDialog({ onClose }: { onClose: () => void }) {
 function SearchDialog({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const [query, setQuery] = useState("");
+  if(app.host.mainnet)return <Modal title="Find a Mainnet pool" onClose={onClose}><MainnetBoard picker onChoose={onClose}/></Modal>;
   const matches = findLaunches(app.launches, query);
   const exact = launchId.safeParse(query.trim());
   return <Modal title="Find launches or assets" onClose={onClose}><div className="stack">
@@ -170,10 +175,11 @@ function Assistant({ sale, onClose }: { sale?: string; onClose: () => void }) {
     finally { setBusy(false); }
   }
   return <Modal title="Passport assistant" onClose={onClose}><div className="stack">
+    {app.host.mainnet?<><p>Use the Preprod Passport assistant to explore protected-sale terms, vesting and refund evidence.</p><DemoEntry/></>:<>
     <p>Ask about custody, issuance, refund rights, or vesting evidence.</p>
     <div className="row wrap">{["How do refunds work?", "What is verified?", "How does vesting work?"].map((item) => <button className="chip" key={item} onClick={() => ask(item)} disabled={busy}>{item}</button>)}</div>
     <form className="stack" onSubmit={(event) => { event.preventDefault(); void ask(text); }}><label htmlFor="ask">Question</label><textarea id="ask" value={text} onChange={(event) => setText(event.target.value)} maxLength={350} required /><button disabled={busy} className="button primary"><Sparkles size={16} />{busy ? "Reading facts…" : "Ask assistant"}</button></form>
-    <ErrorNotice message={error} />{reply && <div className="soft-panel stack" aria-live="polite"><span>{reply.answer}</span><small>{reply.source}{reply.observedAt ? ` · ${new Date(reply.observedAt).toLocaleString()}` : ""}</small>{reply.claims.map((claim) => <div key={claim.label} className="row between"><span>{claim.label}</span>{claim.txHash ? <Explorer tx={claim.txHash} network={app.network} /> : <Status value={claim.status} />}</div>)}</div>}
+    <ErrorNotice message={error} />{reply && <div className="soft-panel stack" aria-live="polite"><span>{reply.answer}</span><small>{reply.source}{reply.observedAt ? ` · ${new Date(reply.observedAt).toLocaleString()}` : ""}</small>{reply.claims.map((claim) => <div key={claim.label} className="row between"><span>{claim.label}</span>{claim.txHash ? <Explorer tx={claim.txHash} network={app.network} /> : <Status value={claim.status} />}</div>)}</div>}</>}
   </div></Modal>;
 }
 

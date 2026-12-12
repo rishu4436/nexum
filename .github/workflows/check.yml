@@ -34,6 +34,9 @@ jobs:
           npm --prefix frontend exec -- playwright install --with-deps chromium
       - name: Verify contracts, production app and browser against Yaci
         run: just verify-app
+      - name: Verify Mainnet workspace and network isolation
+        working-directory: frontend
+        run: npx playwright test --config playwright.mainnet.config.ts
       - name: Audit production and development dependencies
         run: |
           npm --prefix frontend audit --audit-level=high

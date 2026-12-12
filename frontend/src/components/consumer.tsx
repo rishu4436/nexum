@@ -11,6 +11,10 @@ import { demoResolve, readDemoLaunches } from "@/lib/demo";
 import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type BeneficiaryVesting, type Position, type TransactionObservation } from "@/lib/domain";
 import { api, useApp, useData } from "./state";
 import { Back, DemoEntry, Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
+import { useMainnetBalance } from "./account";
+import type { MainnetPool } from "@/lib/server/mainnet-markets";
+import { MainnetBoard, MainnetChart, useFeed, usd as poolPrice } from "./mainnet-markets";
+import { unitPattern } from "@/lib/swap";
 import { RecentOrders } from "./exchange-order";
 import { SwapPanel } from "./swap";
 import { SwapReceipt } from "./swap-receipt";
@@ -62,8 +66,9 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
   const [tracked, setTracked] = useState("");
   const [error, setError] = useState("");
   const address = tracker ? tracked : app.wallet?.address;
-  const result = useData<WalletData>(address && !app.demo ? `wallet/${address}` : null, app.revision, "refresh-and-error");
-  const assets = app.demo ? { lovelace: app.demo.balance, ...app.demo.tokens } : result.data?.assets;
+  const result = useData<WalletData>(address && !app.demo && !app.host.mainnet ? `wallet/${address}` : null, app.revision, "refresh-and-error");
+  const liveBalance=useMainnetBalance(address);
+  const assets = app.host.mainnet?liveBalance.assets:app.demo ? { lovelace: app.demo.balance, ...app.demo.tokens } : result.data?.assets;
   const positions = app.demo?.positions ?? result.data?.positions ?? [];
   const [group,setGroup] = useState("All");
   const [term,setTerm] = useState("");
@@ -84,12 +89,12 @@ export function Portfolio({ tracker, onConnect }: { tracker: boolean; onConnect:
   }, [address, pending, refresh]);
   const entries = Object.entries(assets ?? {}).filter(([, value]) => BigInt(value) !== 0n);
   return <><Heading title={tracker ? "Address tracker" : "Portfolio"} subtitle={tracker ? "Read balances for one public payment address." : "See balances, escrow positions, completed claims, and refunds."}>
-    <div className="row wrap">{address && !app.demo && <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh portfolio</button>}{!app.demo && <Link href={tracker ? "/portfolio" : "/portfolio/tracker"} className="button secondary">{tracker ? "My portfolio" : "Track address"}</Link>}<Link href="/positions" className="button secondary">Find receipt</Link><Link href="/portfolio/earn" className="button secondary">Earn <ArrowRight size={15} /></Link></div></Heading>
+    <div className="row wrap">{address && !app.demo && <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh portfolio</button>}{!app.demo && !app.host.mainnet && <Link href={tracker ? "/portfolio" : "/portfolio/tracker"} className="button secondary">{tracker ? "My portfolio" : "Track address"}</Link>}{!app.host.mainnet && <><Link href="/positions" className="button secondary">Find receipt</Link><Link href="/portfolio/earn" className="button secondary">Earn <ArrowRight size={15} /></Link></>}</div></Heading>
     {tracker && <form className="panel tracker-form row" onSubmit={(event) => { event.preventDefault(); const parsed = paymentAddress.safeParse(input.trim()); if (!parsed.success) setError("Enter a testnet payment address"); else { setError(""); setTracked(parsed.data); } }}><input aria-label="Testnet payment address" value={input} onChange={(event) => setInput(event.target.value)} placeholder="addr_test1…" required /><button className="button primary">Look up</button></form>}
-    <ErrorNotice message={error || result.error} />
+    <ErrorNotice message={error || result.error || liveBalance.error || ""} />
     {(result.error || result.data?.availability === "unavailable") && <div className="notice" role="status">Some chain evidence is unavailable. Known positions are shown with their last observed state. <button className="button secondary" disabled={result.loading} onClick={refresh}>Refresh chain data</button></div>}
     {!tracker && <RecentOrders />}
-    {!tracker && !app.demo && !address ? <Empty title={app.host.readOnly ? "Connect a testnet wallet" : "Connect to see your positions"} description={app.host.readOnly ? "Connect an extension to view its receive address. Balances need a Preprod provider." : "Balances are read from your selected test network."}><button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button><DemoEntry /></Empty> : <>
+    {!tracker && !app.demo && !address ? <Empty title={app.host.readOnly ? "Connect a testnet wallet" : "Connect to see your positions"} description={app.host.readOnly ? "Connect an extension to view its receive address. Balances need a Preprod provider." : app.host.mainnet?"Connect a Mainnet wallet to view your ADA and tokens.":"Balances are read from your selected test network."}><button className="button primary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button><DemoEntry /></Empty> : <>
       <div className="three-grid portfolio-stats"><section className="panel stack"><small className="muted">{app.demo ? "Virtual ADA" : "ADA balance"}</small><strong>{assets ? formatAda(assets.lovelace ?? "0") : "—"}</strong></section><section className="panel stack"><small className="muted">Positions</small><strong>{result.loading || (result.error && !result.data) ? "—" : positions.length}</strong></section><section className="panel stack"><small className="muted">Token units</small><strong>{!assets ? "—" : Math.max(0, entries.filter(([unit]) => unit !== "lovelace").length)}</strong></section></div>
       <section className="section panel stack"><div className="row between wrap"><h2>Positions</h2>{address && <code>{shortId(address)}</code>}</div>
       {positions.length>0 && <div className="directory-tools"><div className="choices">{["All",...groups].map(x=><button key={x} aria-pressed={group===x} onClick={()=>{setGroup(x);setLimit(10)}}>{x}</button>)}</div><input aria-label="Filter positions" placeholder="Launch or receipt" value={term} onChange={e=>setTerm(e.target.value)}/></div>}
@@ -158,7 +163,7 @@ export function FindPosition({ id, sale, tx, onConnect }: { id?: string; sale?: 
 
 export function Rewards({ onConnect }: { onConnect: () => void }) {
   const app = useApp();
-  const result = useData<{ credits: { hash: string; campaign: string; points: number; principal: string; status: string }[] }>(app.wallet && !app.demo ? `rewards/${app.wallet.address}` : null, app.revision);
+  const result = useData<{ credits: { hash: string; campaign: string; points: number; principal: string; status: string }[] }>(app.wallet && !app.demo && !app.host.mainnet ? `rewards/${app.wallet.address}` : null, app.revision);
   const credits = result.data?.credits ?? [];
   return <><Heading title="Rewards" subtitle="Track your NEXUM and Alpha Points." /><SwapRewards onConnect={onConnect}/><ErrorNotice message={result.error} />
     <section className="section panel stack"><h2>Project campaign receipts</h2><p>Founders define credits for individual launches. Open an active campaign link and contribute during its eligibility window. Launch credits appear after the receipt is confirmed and are tracked independently of both balances.</p>{credits.length ? <div className="table-scroll"><table><thead><tr><th>Campaign</th><th>Principal</th><th>Points</th><th>Status</th><th>Confirmation</th></tr></thead><tbody>{credits.map((item) => <tr key={`${item.hash}-${item.campaign}`}><td>{item.campaign}</td><td>{formatAda(item.principal)}</td><td>{item.points}</td><td><Status value={item.status} /></td><td><Explorer tx={item.hash} network={app.network} /></td></tr>)}</tbody></table></div> : <p>{app.demo ? "Project receipts are available on Live." : !app.wallet ? "Connect to check eligible receipts." : result.loading ? "Checking receipts…" : result.error ? "Activity unavailable." : "No confirmed campaign contributions for the connected wallet."}</p>}
@@ -223,4 +228,16 @@ export function TrackTransaction({ id }: { id: string }) {
     {data?.saleId && <Link className="text-link" href={`/launches/${data.saleId}`}>Open sale <ArrowRight size={16} /></Link>}
     {data?.saleId && data.receipt && <Link className="text-link" href={"/positions/" + data.receipt + "?sale=" + data.saleId}>Find receipt <ArrowRight size={16} /></Link>}
   </section></>;
+}
+
+export function MainnetTrade({poolId,asset,orderId,onConnect}:{poolId?:string;asset?:string;orderId?:string;onConnect:()=>void}){
+  const [revision,refresh]=useState(0);
+  const markets=useFeed<MainnetPool[]>("/market-feed",revision);
+  const explicit=asset && unitPattern.test(asset)?asset:undefined;
+  const pool=poolId?markets?.data?.find(p=>p.id===poolId):explicit?markets?.data?.find(p=>p.swapAsset===explicit):markets?.data?.find(p=>p.swapAsset);
+  const unit=poolId?pool?.swapAsset:explicit??pool?.swapAsset;
+  return <><Heading title="Trade" subtitle="Review liquidity, compare prices and swap on Cardano Mainnet."/>
+    {unit?<SwapPanel key={unit+orderId} initialAsset={unit} orderId={orderId} mainnetPool={pool} onConnect={onConnect}/>:<>
+    {pool?<section className="panel stack"><h2>{pool.name}</h2><p>Price {poolPrice(pool.price)} · Direct swaps require a supported Minswap V2 ADA pool.</p><MainnetChart pool={pool}/></section>:
+    <p role="status">{markets?.error??(!markets?"Loading Cardano pools…":"Choose a listed pool to view its market.")} {markets?.error&&<button onClick={()=>refresh(n=>n+1)}>Retry</button>}</p>}<MainnetBoard/></>}</>;
 }

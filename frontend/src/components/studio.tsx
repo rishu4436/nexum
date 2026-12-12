@@ -39,7 +39,7 @@ const studioNav = [
 
 export function Studio({ section = "", projectId, onConnect }: { section?: string; projectId?: string; onConnect: () => void }) {
   const app = useApp();
-  const auth = useData<{ session: { address: string; network: ChainName } | null }>(app.demo ? null : "auth/session", app.revision);
+  const auth = useData<{ session: { address: string; network: ChainName } | null }>(app.demo || app.host.mainnet ? null : "auth/session", app.revision);
   const verified = Boolean(auth.data?.session && app.wallet && auth.data.session.address === app.wallet.address && auth.data.session.network === app.network);
   const studio = useData<StudioData>(verified ? "studio" : null, app.revision);
   const [error, setError] = useState("");
@@ -61,6 +61,7 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
 
   let content;
   if (section === "developers") content = <WidgetDocs />;
+  else if (app.host.mainnet) content = <><Heading title="Creator Studio" subtitle="Manage token distribution on your project website."/><section className="panel stack"><h2>Website swap widget</h2><p>Choose an existing Mainnet token with a supported liquidity pool and preview its swap widget.</p><Link className="button primary" href="/widgets">Build your widget</Link></section><section className="panel stack"><h2>Protected launches</h2><p>Use the Preprod Studio for sale creation, vesting, and launch campaigns.</p>{app.host.demoUrl && <a className="button secondary" href={app.host.demoUrl+"/studio"+(section?"/"+encodeURIComponent(section):"")}>Open Preprod Studio ↗</a>}</section></>;
   else if (app.demo) content = section==="new" ? <DraftForm address="Demo treasury"/> : <DemoStudio section={section}/>;
   else if (app.host.readOnly) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><Empty title="Preprod setup pending" description="Studio will open for founder drafts and wallet approvals after the Preprod provider and storage are configured." /></>;
   else if (!verified) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><ErrorNotice message={error} />

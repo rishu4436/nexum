@@ -3,7 +3,7 @@ import Link from "next/link";
 import {useEffect,useState} from "react";
 import {ArrowUpRight,RefreshCw,Wallet,ScanLine} from "lucide-react";
 import {QRCodeSVG} from "qrcode.react";
-import {useApp,useData} from "./state";
+import {api,useApp,useData} from "./state";
 import {formatAda,formatUnits,shortId,type Position} from "@/lib/domain";
 import {assetSymbol} from "@/lib/markets";
 import {prepareSocialWallet,SOCIAL_WALLET,walletMessage} from "@/lib/wallet";
@@ -12,14 +12,27 @@ import {TokenLogo} from "./token-logo";
 import {ErrorNotice,Explorer} from "./ui";
 
 type Balance={assets:Record<string,string>|null;positions:Position[];activity:{hash:string;action:string;status:string}[];availability:string};
+export function useMainnetBalance(address?:string):{assets?:Record<string,string>;error?:string}{
+  const {host,wallet,revision}=useApp();
+  const [result,setResult]=useState<{address:string;assets?:Record<string,string>;error?:string}>();
+  useEffect(()=>{
+    if(!host.mainnet||!wallet||wallet.address!==address)return;
+    let active=true;
+    wallet.getUtxos().then(utxos=>api<Record<string,string>>("exchange/balance",{address:wallet.address,network:wallet.network,utxos}))
+      .then(assets=>{if(active)setResult({address:wallet.address,assets});},()=>{if(active)setResult({address:wallet.address,error:"Could not refresh wallet balances."});});
+    return ()=>{active=false;};
+  },[host.mainnet,wallet,address,revision]);
+  return result && result.address===address && wallet?.address===address?result:{};
+}
 export function WalletDesk({close}:{close:()=>void}){
   const app=useApp(), wallet=app.wallet!;
   const [tab,setTab]=useState("Tokens");
   const [address,view]=useState(wallet.address);
   const [error,warn]=useState("");
   const account=app.accounts.find(a=>a.address===address&&a.network===app.network)??wallet;
-  const data=useData<Balance>("wallet/"+account.address,app.revision,"refresh-and-error");
-  const assets=data.data?.assets;
+  const data=useData<Balance>(app.host.mainnet?null:"wallet/"+account.address,app.revision,"refresh-and-error");
+  const mainnetAssets=useMainnetBalance(account.address);
+  const assets=app.host.mainnet?mainnetAssets.assets:data.data?.assets;
   const active=account.address===wallet.address;
   const units=Object.entries(assets??{}).filter(([,v])=>v!=="0");
   const [opening,setOpening]=useState(false);
@@ -33,7 +46,7 @@ export function WalletDesk({close}:{close:()=>void}){
       {app.accounts.map(a=><option key={a.address} value={a.address}>{a.label} · {shortId(a.address,4)} {a.address===wallet.address?"· Active":"· View only"}</option>)}</select></label>}
     {!active&&<p className="notice">Viewing a previously connected address. Only {shortId(wallet.address,5)} can sign. Switch wallets to change signer.</p>}
     <div className="segmented">{["Tokens","Activity","Positions","Receive"].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</div>
-    <ErrorNotice message={error||data.error}/>
+    <ErrorNotice message={error||data.error||mainnetAssets.error||""}/>
     {tab==="Receive"?<div className="stack receive-box"><QRCodeSVG size={144} value={account.address} marginSize={3} title="Receive address QR"/><code className="break">{account.address}</code><CopyAction label="Copy receive address" value={account.address}/>
       {account.network==="preprod"&&<a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Get Preprod test ADA ↗</a>}
     </div>:<div className="wallet-list stack tight">
@@ -45,7 +58,7 @@ export function WalletDesk({close}:{close:()=>void}){
     <Link className="button secondary" href="/portfolio" onClick={close}>Portfolio <ArrowUpRight size={15}/></Link><Link href="/rewards" className="text-link" onClick={close}>Rewards ↗</Link></div>
     {active&&wallet.id===SOCIAL_WALLET&&<><button className="button primary" disabled={opening} onClick={async()=>{
       setOpening(true);warn("");
-      try{const sdk=await prepareSocialWallet();const widget=await sdk.getWidgetApi();await wallet.validate();widget.showWidget("opened");close();}
+      try{const sdk=await prepareSocialWallet(undefined,app.network);const widget=await sdk.getWidgetApi();await wallet.validate();widget.showWidget("opened");close();}
       catch(e){warn(walletMessage(e));}finally{setOpening(false);}
     }}>Open embedded NuFi wallet</button><small>Disconnect also requests sign-out from NuFi.</small></>}
     <div className="row wrap"><button className="button secondary" onClick={()=>void app.disconnect(true)}>Switch wallet</button>

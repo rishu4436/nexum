@@ -159,12 +159,12 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       <small>{app.demo?"Simulation only · No signing or network activity":(app.network==="mainnet"?"Mainnet":"Preprod")+" · Minswap V2 · "+swap.slippage/100+"% slippage"}</small>
       <code className="break">{swap.asset}</code>
     </div>
-    {review && !app.demo && <><small>Review by {new Date(review.expiresAt).toLocaleTimeString()} · Order expires {new Date(swap.expiry).toLocaleTimeString()}. Cancellation can take longer and cost up to 0.5 tADA in tips.</small>
+    {review && !app.demo && <><small>Review by {new Date(review.expiresAt).toLocaleTimeString()} · Order expires {new Date(swap.expiry).toLocaleTimeString()}. Cancellation can take longer and cost up to 0.5 {ada} in tips.</small>
       <details><summary>Signing account and exact outputs</summary><code className="break">{account?.address}</code>{review.outputs.map((o,i)=><div key={i} className="stack"><code className="break">{o.address}</code>{o.value.map(v=><small key={v.unit}>{v.quantity} · {v.unit}</small>)}</div>)}</details></>}
     {record && !app.demo && <><div className="row wrap">Order <Explorer tx={record.hash} network={app.network}/><CopyValue value={record.hash} label="Copy order hash"/></div>
       {status?.execution?.tx && <div className="row wrap">Settlement <Explorer tx={status.execution.tx} network={app.network}/><CopyValue value={status.execution.tx} label="Copy settlement hash"/></div>}
       {!done && <p role="status">{status?.status==="confirmed"?"Order placed. Waiting for verified payment.":"Checking the original order. Avoid submitting another swap."} Resume from Portfolio on this device.</p>}</>}
-    {swap.feeVersion===1&&<small>{app.demo?"Virtual fee deducted on simulated fill.":"Accrued on verified fills. Settle from 2 tADA in Rewards."} <Link href="/rewards" className="text-link">View statement ↗</Link></small>}
+    {swap.feeVersion===1&&<small>{app.demo?"Virtual fee deducted on simulated fill.":"Accrued on verified fills. Settle from 2 "+ada+" in Rewards."} <Link href="/rewards" className="text-link">View statement ↗</Link></small>}
     <ErrorNotice message={error}/>
     {review && <button className="button primary full" disabled={!!busy || (!app.demo && app.wallet!==account)} onClick={confirm}>{busy || (app.demo?"Confirm simulation":"Sign with "+account?.label)}</button>}
     {record && !done && status?.canRetry && <button className="button secondary" disabled={!!busy} onClick={()=>run("Resending…",()=>send(record))}>Resend identical signed order</button>}

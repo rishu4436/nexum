@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Bookmark, Check, Copy, Fingerprint, LockKeyhole, Search, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { formatAda, formatUnits, launchId, progress, shortId, type Launch } from "@/lib/domain";
+import { MainnetBoard } from "./mainnet-markets";
 import { TokenBoard } from "./token-board";
 import { useApp } from "./state";
 import { Countdown, DemoEntry, Empty, Modal, Status } from "./ui";
@@ -72,7 +73,7 @@ export function Directory({ home = false }: { home?: boolean }) {
   const pages = Math.max(1,Math.ceil(found.length/size));
   const page = Math.max(1, Math.min(pages,parseInt(params.get("page") || "1",10) || 1));
   const rows = found.slice((page-1)*size,page*size);
-  const direct = !app.demo && (launchId.safeParse(q).success ? "/launches/"+q : /^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(q) ? "/assets/"+q : "");
+  const direct = app.host.mainnet ? (/^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(q)?"/trade?asset="+q:"") : !app.demo && (launchId.safeParse(q).success ? "/launches/"+q : /^[0-9a-f]{56}([0-9a-f]{2}){0,32}$/.test(q) ? "/assets/"+q : "");
   const invalid = editing && editing.max && Number(editing.max) < Number(editing.min);
   return <>
     <section className={home ? "discovery" : "discovery compact"}>
@@ -87,8 +88,9 @@ export function Directory({ home = false }: { home?: boolean }) {
           if(e.key==="ArrowDown" || e.key==="ArrowUp"){ e.preventDefault(); setCursor(Math.min(rows.length-1,Math.max(0,cursor+(e.key==="ArrowDown"?1:-1)))); }
           if(e.key==="Enter"){ const selected=rows[Math.max(cursor,0)]; if(selected) router.push("/launches/"+selected.id); else if(direct) router.push(direct); }
         }}/>{search && <button className="icon-button" aria-label="Clear search" onClick={()=>change({q:""})}><X size={16}/></button>}</div>
-      {direct && <Link href={direct} className="text-link">Look up {direct.startsWith("/assets")?"asset":"launch"} on chain →</Link>}
+      {direct && <Link href={direct} className="text-link">Look up {(direct.startsWith("/assets") || direct.startsWith("/trade"))?"asset":"launch"} on chain →</Link>}
     </section>
+    {home && app.host.mainnet && <MainnetBoard search={search}/>}
     {home && (app.demo || app.network === "preprod") && <TokenBoard search={search} />}
     <section aria-label="Launch directory">
       {home && <h2 className="section">Protected launches</h2>}
@@ -117,8 +119,8 @@ export function Directory({ home = false }: { home?: boolean }) {
             <div><span>{state==="Upcoming"?"Opens ":state==="Resolved"?"Closed":state==="Awaiting finalization"?"Ended":<Countdown closesAt={s.closesAt}/>}</span><small>{new Date(state==="Upcoming"?s.opensAt:s.closesAt).toISOString().slice(0,16).replace("T"," ")} UTC</small></div>
             <button className="icon-button" aria-label={"Copy link to "+s.name} onClick={()=>share(s.id)}>{copy===s.id?<Check size={17}/>:<Copy size={16}/>}</button>
           </article>;
-        })}</div> : app.loading ? <div className="loading-list" role="status">Loading launches…</div> : !app.catalogError && <Empty title={app.launches.length?"No launches match these filters":"No launches indexed yet"} description={app.launches.length?"Try another name or widen your filters.":"Published sales appear here after indexing."}><button className="button secondary" onClick={()=>change({...empty,q:"",phase:"All"})}>Clear search and filters</button></Empty>}
-      <div className="directory-foot row between wrap"><small role="status">{app.loading?"Refreshing":found.length+" launch"+(found.length===1?"":"es")} · {app.demo?"Simulated":"Test ADA"}</small>
+        })}</div> : app.loading ? <div className="loading-list" role="status">Loading launches…</div> : !app.catalogError && <Empty title={app.host.mainnet?"Protected launches are on Preprod":app.launches.length?"No launches match these filters":"No launches indexed yet"} description={app.host.mainnet?"Open the Demo site to explore protected sales with test ADA.":app.launches.length?"Try another name or widen your filters.":"Published sales appear here after indexing."}>{app.host.mainnet?<DemoEntry/>:<button className="button secondary" onClick={()=>change({...empty,q:"",phase:"All"})}>Clear search and filters</button>}</Empty>}
+      <div className="directory-foot row between wrap"><small role="status">{app.loading?"Refreshing":found.length+" launch"+(found.length===1?"":"es")} · {app.demo?"Simulated":app.host.mainnet?"Mainnet":"Test ADA"}</small>
       {pages>1 && <div className="row"><button className="button secondary" disabled={page===1} onClick={()=>change({page:String(page-1)})}>Previous</button>{page} / {pages}<button className="button secondary" disabled={page===pages} onClick={()=>change({page:String(page+1)})}>Next</button></div>}
       {home && <Link className="text-link" href="/launches">Explore launches <ArrowRight size={15}/></Link>}</div>
     </section>

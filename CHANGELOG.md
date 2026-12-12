@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restored the shared Explore, Trade, Portfolio, Rewards and Studio layout on Mainnet. Mainnet discovery uses CoinGecko pools, and order review uses Mainnet liquidity. Protected launches remain on Preprod.
+
 - Added a public pair-specific swap widget, a live embed builder, and an approval window that reports order status back to the project site.
 
 - Live shows Cardano Mainnet pools with pair-specific TradingView candles and USD volume from CoinGecko/GeckoTerminal. Mainnet wallet connectivity and direct Minswap V2 reviews use separate provider and fee settings.
