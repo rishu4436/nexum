@@ -36,7 +36,7 @@ test("Demo discovery, chart, bidirectional swap, receipt and persistence stay is
   await guest.getByText("Confirm simulation",{exact:true}).click();
   await expect(guest.getByText("Simulation complete",{exact:true})).toBeVisible();
   await expect(referrals.getByText("Lifetime referral points").locator("..").locator("strong")).toHaveText("1");
-  await expect(points.getByText("$625",{exact:true})).toBeVisible();
+  await expect(points.getByText("Purchase volume today · USD equivalent").locator("..").locator("strong")).toHaveText("$625");
   await guest.close(); await statement.close();
   await page.getByLabel("Reverse swap direction").click();
   await page.getByRole("button",{name:"Max",exact:true}).click();

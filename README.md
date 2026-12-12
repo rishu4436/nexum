@@ -4,9 +4,9 @@ NEXUM is a Cardano app for protected token launches. Buyers can verify launch te
 
 See the [current version](VERSION), [changelog](CHANGELOG.md), and [milestone status](docs/STATUS.md) for project progress and release evidence.
 
-## Trading fees and NEXUM Points
+## Trading fees and rewards
 
-Live Preprod swaps accrue a 0.1% platform fee on verified fills. Open **Rewards** to see the balance, settle from 2 tADA, and track the 15-day score for eligible MIN trades. Demo has its own virtual fees and points. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
+Live Preprod swaps accrue a 0.1% platform fee on verified fills. Open **Rewards** to review fees and settle from 2 tADA. NEXUM Points track lifetime qualified referrals for the platform TGE. Alpha Points track 15 UTC days of verified token purchases for future project sales and airdrops. The first $2 of daily USD-equivalent volume earns one Alpha Point, and each doubling earns one more. Demo has its own virtual wallets, fees and practice balances. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
 
 ## Wallet and creator tools
 
