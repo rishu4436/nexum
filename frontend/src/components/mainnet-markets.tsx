@@ -8,7 +8,7 @@ import { useApp } from "./state";
 import { WalletDialog } from "./workspace";
 import { RecentOrders } from "./exchange-order";
 import { SwapRewards } from "./swap-rewards";
-import { MainnetOrder } from "./mainnet-order";
+import { DirectOrder } from "./mainnet-order";
 
 function useFeed<T>(path:string|null, revision:number){
   const [result,set]=useState<{path:string;revision:number;data?:T;error?:string}>();
@@ -36,12 +36,13 @@ export function MainnetMarkets({demoUrl,section,initialPool,orderId}:{demoUrl?:s
   const pool=id?markets?.data?.find(p=>p.id===id):markets?.data?.[0];
   const history=useFeed<Candle[]>(pool?"/market-feed?pool="+pool.id+"&interval="+interval:null,revision);
   const error=markets?.error||history?.error;
-  return <><header className="topbar"><div className="topbar-inner"><Brand/><span className="network-tag">Cardano Mainnet</span>
+  return <><header className="topbar"><div className="topbar-inner"><Brand/><span className="network-tag">Cardano Mainnet</span><a className="text-link" href="/widgets">Widgets</a>
     {app.wallet?<button className="button secondary" onClick={()=>void app.disconnect()}>Disconnect {app.wallet.label}</button>:<WalletButton onClick={()=>openWallet(true)}/>}
     {demoUrl && <a className="button secondary" href={demoUrl}>Open Preprod Demo ↗</a>}</div></header>
     {walletOpen && <WalletDialog onClose={()=>openWallet(false)}/>}
     <main className="mainnet-markets stack"><div><small>LIVE MARKETS</small><h1>Cardano markets</h1>
     <p>Explore Mainnet liquidity and trade history. Select a Minswap V2 ADA pair to review a direct swap.</p></div>
+    {!section && <section className="panel widget-callout"><div><h2>Let visitors swap on your website</h2><p>Add an ADA/token swap to your project with one embed. Existing projects and new launches can use a supported Minswap V2 pool.</p></div><a className="button primary" href="/widgets">Build your widget →</a></section>}
     {section && !["trade","app","markets","portfolio","rewards"].includes(section) && <div className="notice">This workspace is available on the Preprod Demo.{demoUrl && <> <a href={demoUrl}>Open Demo</a></>}</div>}
     {error && <div role="alert" className="notice">{error} <button onClick={()=>refresh(n=>n+1)}>Retry</button></div>}
     {app.walletNotice && <p role="status">{app.walletNotice}</p>}
@@ -57,7 +58,7 @@ export function MainnetMarkets({demoUrl,section,initialPool,orderId}:{demoUrl?:s
     {pool && <div className="pool-metrics"><div><small>Last price</small><strong>{usd(pool.price)}</strong></div><div><small>24h volume</small><strong>{usd(pool.volume)}</strong></div><div><small>Liquidity</small><strong>{usd(pool.liquidity)}</strong></div></div>}
     {history?.data?.length?<TradingChart data={history.data} label={(pool?.name??"Pool")+" Mainnet price and volume"}/>:!error && <p>{history?.data?"Waiting for an indexed trade.":id&&markets?.data&&!pool?"This pool is outside the current directory. Select a listed pool.":"Loading pool history…"}</p>}
     {pool && <a className="text-link" href={"https://www.geckoterminal.com/cardano/pools/"+pool.id} target="_blank" rel="noopener noreferrer">View pool on GeckoTerminal ↗</a>}
-    <MainnetOrder key={pool?.id??"loading"} pool={pool} orderId={receipt} onConnect={()=>openWallet(true)}/>
-    <div className="row wrap"><a href="/portfolio">Order receipts</a><a href="/rewards">Points &amp; fees</a></div>
+    <DirectOrder key={pool?.id??"loading"} asset={pool?.swapAsset} orderId={receipt} onConnect={()=>openWallet(true)}/>
+    <div className="row wrap">{pool?.swapAsset && <a href={"/widgets?asset="+pool.swapAsset}>Embed this pair ↗</a>}<a href="/portfolio">Order receipts</a><a href="/rewards">Points &amp; fees</a></div>
     <small>Market data by <a href="https://www.coingecko.com/">CoinGecko</a> / GeckoTerminal</small></section></div></main></>;
 }

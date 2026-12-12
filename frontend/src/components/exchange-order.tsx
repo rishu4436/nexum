@@ -128,7 +128,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       try{saveOrder(saved,app.network);}catch{throw new Error("Browser storage unavailable. Nothing was submitted.");}
       setRecord(saved);setReview(null);
       const url=new URL(window.location.href);
-      url.pathname="/trade";url.searchParams.set("asset",swap.asset);url.searchParams.set("order",saved.hash);
+      if(url.pathname!=="/swap-review")url.pathname="/trade";url.searchParams.set("asset",swap.asset);url.searchParams.set("order",saved.hash);
       history.replaceState(null,"",url);
       await send(saved);
     });
@@ -136,7 +136,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
   function reset(){
     if(locked.current)return;
     setReview(null);setAccount(null);setRecord(null);setStatus(null);setError("");
-    if(record && !app.demo) history.replaceState(null,"","/trade?asset="+record.swap.asset);
+    if(record && !app.demo && location.pathname!=="/swap-review") history.replaceState(null,"","/trade?asset="+record.swap.asset);
   }
   const step=review?1:record?done?3:2:0;
   const details=record??review;
@@ -173,5 +173,5 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       {record && <Link className="button primary" href={done?"/#tokens":"/portfolio"}>{done?"Explore more tokens":"View Portfolio"}</Link>}
     </div>
   </div>:null;
-  return {step,panel,prepare,busy,error};
+  return {step,panel,prepare,busy,error,hash:record?.hash,observation:status};
 }

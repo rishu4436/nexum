@@ -76,10 +76,10 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const activeWallet = useRef<WalletSession | null>(null);
   const generation = useRef(0);
   const pathname = usePathname();
-  const isolatedEmbed = pathname.startsWith("/embed/");
+  const isolatedEmbed = pathname.startsWith("/embed/") || pathname === "/widget/swap";
   const [, view, id] = pathname.split("/");
   const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
-  const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
+  const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || view === "swap-review" || liveTab ? null : storedDemo;
   const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : host.mode === "live" && !host.readOnly ? "exchange/health" : "health");
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed || host.mainnet ? null : "launches", revision, "refresh-and-error");
   const refresh = useCallback(() => setRevision((value) => value + 1), []);

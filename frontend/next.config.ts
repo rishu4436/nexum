@@ -43,6 +43,7 @@ const config: NextConfig = {
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; frame-src 'self'" + nufiFrame },
         ],
       },
+      { source: "/widget/swap", headers: [{ key:"Content-Security-Policy",value:"frame-ancestors 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'self'; object-src 'none'; frame-src 'none'" }] },
       { source: "/embed/:path*", headers: [{ key: "Content-Security-Policy", value: `frame-ancestors 'self' ${[...embedOrigins].join(" ")}; base-uri 'self'; object-src 'none'` }] },
       { source: "/sdk/v1/nexum.js", headers: [{ key: "Cache-Control", value: "public, max-age=300" }] },
     ];

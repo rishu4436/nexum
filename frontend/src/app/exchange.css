@@ -129,3 +129,13 @@
 .pool-choice[aria-pressed=true] {border-color:#398276;background:#152c31}
 .pool-choice img {border-radius:50%}.pool-choice small {display:block}.pool-choice span:last-child {margin-left:auto}
 @media(max-width:760px){.mainnet-grid{grid-template-columns:minmax(0,1fr)}.mainnet-grid>section:first-child{max-height:245px;overflow:auto}}
+
+.widget-callout {display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:1rem 0}
+.widget-callout p,.widget-builder header p {max-width:65ch}
+.widget-builder {max-width:1120px;margin:2rem auto;padding:0 clamp(1rem,4vw,3rem)}
+.widget-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5rem;align-items:start}
+.widget-columns input,.widget-columns textarea,.embedded-swap input {width:100%;margin-top:.35rem}
+.widget-columns input[type=color] {width:4rem}
+.widget-preview {width:100%;min-height:570px;border:0;border-radius:16px}
+.embedded-swap {max-width:540px;margin:0 auto;border-top:4px solid var(--accent);padding:clamp(16px,4vw,30px)}
+@media(max-width:680px){.widget-columns{grid-template-columns:minmax(0,1fr)}.widget-callout{align-items:start;flex-direction:column}}

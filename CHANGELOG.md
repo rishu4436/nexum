@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a public pair-specific swap widget, a live embed builder, and an approval window that reports order status back to the project site.
+
 - Live shows Cardano Mainnet pools with pair-specific TradingView candles and USD volume from CoinGecko/GeckoTerminal. Mainnet wallet connectivity and direct Minswap V2 reviews use separate provider and fee settings.
 - The public Demo can run the wallet-connected Preprod workspace independently of the local simulator.
 - Preprod charts aggregate verified single exact-input Minswap executions. Liquidity deposits, ambiguous batches and empty intervals do not produce candles.
@@ -10,6 +12,8 @@
 Record completed changes here under `Unreleased` until they meet the [milestone's acceptance criteria](docs/STATUS.md). When a milestone is verified, update [VERSION](VERSION), date its changelog entry, and link to its commit and verification evidence.
 
 ## Unreleased
+
+- Added a public pair-specific swap widget, a live embed builder, and an approval window that reports order status back to the project site.
 
 - Accrue a 0.1% Preprod platform fee on verified Minswap fills. Add a wallet-approved settlement statement, fee disclosures at quote and review, and recovery of ambiguous treasury payments.
 - Separate lifetime NEXUM referral points from rolling 15-day Alpha Points. Price confirmed purchases in USD equivalents and award one Alpha Point per doubling starting at $2 without a daily cap. Add isolated referral practice in Demo. See [fee and points rules](docs/SWAP-FEES-AND-POINTS.md).

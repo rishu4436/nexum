@@ -17,6 +17,12 @@ The NEXUM Genesis launch (NXG) uses the following deployed scripts on Cardano Pr
 
 The vesting validator’s script hash is `22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1`. It locks tokens under the launch policy above.
 
+## Embed a token swap on your website
+
+Existing projects and new launches can put an ADA/token swap directly on a token site. Open the [Mainnet widget builder](https://nexumoncardona.vercel.app/widgets) or [Preprod widget builder](https://nexumoncardona-demo.vercel.app/widgets), enter the full Cardano asset ID, choose an accent color and copy the iframe. The selected network needs a supported Minswap V2 ADA pool for executable quotes.
+
+Visitors choose buy or sell, enter an amount and read the minimum output inside the project page. A first-party NEXUM window refreshes the quote and handles wallet approval and signed-order recovery. The embed displays public order status and a receipt link. The project page stays open throughout. Studio’s protected-sale widget remains available separately for contributions to a launch.
+
 ## Trading fees and rewards
 
 Swaps on the public networks accrue a 0.1% platform fee on verified fills. Open **Rewards** to review fees and settle from 2 ADA on Mainnet or 2 test ADA on Preprod. NEXUM Points track lifetime qualified referrals for the platform TGE. Alpha Points track 15 UTC days of verified token purchases for future project sales and airdrops. The first $2 of daily USD-equivalent volume earns one Alpha Point, and each doubling earns one more. The local simulator uses virtual wallets, fees and practice balances. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
