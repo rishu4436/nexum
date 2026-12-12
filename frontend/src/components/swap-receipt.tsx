@@ -8,6 +8,7 @@ export function SwapAmounts({ swap }: { swap: SwapReview }) {
   return <div className="soft-panel stack">
     <div className="row between">You pay <strong>{displayUnits(swap.amount, ada ? undefined : swap.asset)} {ada ? "tADA" : ticker(swap.asset)}</strong></div>
     <div className="row between">Minimum received <strong>{displayUnits(swap.minimum, ada ? swap.asset : undefined)} {ada ? ticker(swap.asset) : "tADA"}</strong></div>
+    {swap.feeVersion===1&&<small>NEXUM accrues 0.1% of the ADA traded on a verified fill. Open Rewards for your fee statement.</small>}
     <span className="small">Minswap V2 · 2 tADA batcher fee + 2 tADA returnable deposit</span>
     <code className="break small">{swap.asset}</code>
     <small>Order expires at {new Date(swap.expiry).toLocaleTimeString()}. Cancellation may take longer and cost up to 0.5 tADA in tips.</small>

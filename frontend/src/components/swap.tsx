@@ -1,4 +1,5 @@
 "use client";
+import { feeFor, adaSide } from "@/lib/alpha";
 import { TokenLogo } from "./token-logo";
 import Link from "next/link";
 import { ArrowDownUp, ChartCandlestick, ChevronDown, ExternalLink, Globe, RefreshCw, Search, Waves } from "lucide-react";
@@ -116,11 +117,12 @@ export function SwapPanel({ onConnect, initialAsset, orderId }: { onConnect: () 
             <div className="row between"><h3>Transaction details</h3>{!demo&&<button className="copy-mini" aria-label="Refresh pool quote" onClick={()=>refresh(v=>v+1)}><RefreshCw size={16} className={data.loading?"accent":""}/></button>}</div>
             <div className="row between"><span>1 {pay}</span><strong>{quote?number(Number(quote.expected)/Number(amount)*(asset===MIN?1:ada?1e6:1e-6))+" "+receive:"—"}</strong></div>
             <div className="row between"><span>Price impact</span><strong>{quote?quote.impact.toFixed(3)+"%":"—"}</strong></div>
+            <div className="row between"><span>NEXUM fee · 0.1% on fill</span><strong>{quote?displayUnits(feeFor(adaSide(from,String(amount),quote.expected)))+" "+adaLabel+(ada?"":" est."):"—"}</strong></div>
             <div className="row between"><span>Pool fee included</span><strong>{quote?quote.fee/100+"%":"—"}</strong></div>
             <div className="row between wrap"><span>Max slippage</span><div className="segmented">{[50,100,200].map(n=><button key={n} disabled={!!order.busy} aria-pressed={bps===n} onClick={()=>slippage(n)}>{n/100}%</button>)}</div></div>
             <div className="row between"><span>Minimum out</span><strong>{quote?displayUnits(quote.minimum,receiveAsset)+" "+receive:"—"}</strong></div>
             <div className="row between route-bar"><Waves size={16}/><strong>{demo?"Simulated pool":"Minswap V2"}</strong> · Direct</div>
-            <small>2 {adaLabel} batcher fee + 2 {adaLabel} returnable deposit. Network fee at review.</small>
+            <small>2 {adaLabel} batcher fee + 2 {adaLabel} returnable deposit. Network fee at review. {demo?"Platform fees are simulated.":<>Platform fees accrue separately on completed swaps. <a className="text-link" href="/rewards">Settle from 2 tADA ↗</a></>}</small>
             <button className="button primary" disabled={!quote || !pool || !!order.busy || insufficient} onClick={()=>{if(quote&&pool)order.prepare({asset,from,amount:String(amount),pool:pool.ref,slippage:bps,minimum:quote.minimum},quote.expected);}}>
               {order.busy || (!pool ? data.loading?"Checking liquidity…":"No verified pool" : demo?"Simulate swap":account?"Review swap":"Connect wallet to swap")}</button>
             <ErrorNotice message={order.error}/>

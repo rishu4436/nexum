@@ -1,3 +1,4 @@
+import { adaSide, DAY_MS, feeFor } from "./alpha";
 import type { DemoState } from "./demo";
 import { simulatedMarkets } from "./markets";
 import { BATCH_FEE, calculate, DEPOSIT, type Swap } from "./swap";
@@ -13,7 +14,13 @@ export function simulateOrder(state:DemoState,order:Swap,time:number){
   const out=BigInt(quote.expected), balance=BigInt(state.balance), tokens=BigInt(state.tokens[symbol]??0);
   if(balance < (ada?amount:0n)+BATCH_FEE+DEPOSIT+DEMO_NETWORK_FEE || (!ada && tokens<amount)) throw new Error("Insufficient virtual balance.");
   const deltaAda=ada?-amount:out, deltaToken=ada?out:-amount;
-  return {...state, balance:String(balance+deltaAda-BATCH_FEE-DEMO_NETWORK_FEE),
+  const volume = adaSide(order.from,order.amount,quote.expected);
+  const fee = feeFor(volume);
+  if (balance + deltaAda - BATCH_FEE - DEMO_NETWORK_FEE < fee) throw new Error("Insufficient virtual ADA for the platform fee.");
+  const fill = {order:crypto.randomUUID(), batch:"demo", time, asset:order.asset, from:order.from, ada:String(volume)};
+  return {...state, balance:String(balance+deltaAda-BATCH_FEE-DEMO_NETWORK_FEE-fee),
+    simulatedFees:String(BigInt(state.simulatedFees??"0")+fee),
+    swapFills:[...(state.swapFills??[]).filter(item=>item.time>=time-15*DAY_MS),fill],
     tokens:{...state.tokens,[symbol]:String(tokens+deltaToken)},
     pools:{...state.pools,[order.asset]:{ada:String(BigInt(pool.ada)-deltaAda),min:String(BigInt(pool.min)-deltaToken)}},
     lastSwap:{symbol,paid:order.amount,received:quote.expected,time}};

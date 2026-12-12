@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Clock3 } from "lucide-react";
 import { DEMO_NETWORK_FEE, simulateOrder } from "@/lib/demo-exchange";
+import { adaSide, feeFor } from "@/lib/alpha";
 import { displayUnits, type Swap, type SwapReview } from "@/lib/swap";
 import { shortId, type PreparedTransaction, type TransactionObservation } from "@/lib/domain";
 import { walletMessage, type WalletSession } from "@/lib/wallet";
@@ -84,12 +85,12 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
     void run("Checking quote…",async()=>{
       if(app.demo){
         simulateOrder(app.demo,swap,Date.now());
-        setReview({id:"demo",hash:"",title:"Simulated swap",fee:String(DEMO_NETWORK_FEE),cbor:"",outputs:[],expiresAt:Date.now()+180000,swap:{...swap,expected,expiry:0}});
+        setReview({id:"demo",hash:"",title:"Simulated swap",fee:String(DEMO_NETWORK_FEE),cbor:"",outputs:[],expiresAt:Date.now()+180000,swap:{...swap,expected,expiry:0,feeVersion:1}});
       } else {
         const active=app.wallet!;
-        const next=await api<PreparedTransaction>("exchange/review",{action:"swap",wallet:await walletInput(active),swap});
+        const next=await api<PreparedTransaction>("exchange/review",{action:"swap",feeVersion:1,wallet:await walletInput(active),swap});
         await active.validate();
-        if(!next.swap || next.swap.asset!==swap.asset || next.swap.minimum!==swap.minimum || next.swap.amount!==swap.amount || next.swap.from!==swap.from)throw new Error("The quote changed. Refresh and review again.");
+        if(next.swap?.feeVersion!==1 || next.swap.asset!==swap.asset || next.swap.minimum!==swap.minimum || next.swap.amount!==swap.amount || next.swap.from!==swap.from)throw new Error("The quote changed. Refresh and review again.");
         setAccount(active);setReview(next);
       }
       start(Date.now());
@@ -146,6 +147,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
     <div className="soft-panel stack">
       <div className="row between wrap"><span>{received?"Tokens received":"Minimum received"}</span><strong className="accent">{out(received??swap.minimum)}</strong></div>
       <div className="row between"><span>Network fee</span><strong>{displayUnits(details.fee)} {ada}</strong></div>
+      {swap.feeVersion===1&&<div className="row between wrap"><span>NEXUM fee · 0.1% on fill</span><strong>{status?.execution?.state==="returned"||status?.status==="rejected"?"0":displayUnits(feeFor(adaSide(swap.from,swap.amount,received??swap.expected)))} {ada}{!pay&&!received?" est.":""}</strong></div>}
       <div className="row between"><span>Batcher fee limit</span><strong>2 {ada}</strong></div>
       <div className="row between"><span>Returnable deposit</span><strong>2 {ada}</strong></div>
       {record?.ended && !app.demo && <small>Review to first observed payout · {Math.round((record.ended-record.started)/1000)}s</small>}
@@ -157,6 +159,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
     {record && !app.demo && <><div className="row wrap">Order <Explorer tx={record.hash} network="preprod"/><CopyValue value={record.hash} label="Copy order hash"/></div>
       {status?.execution?.tx && <div className="row wrap">Settlement <Explorer tx={status.execution.tx} network="preprod"/><CopyValue value={status.execution.tx} label="Copy settlement hash"/></div>}
       {!done && <p role="status">{status?.status==="confirmed"?"Order placed. Waiting for verified payment.":"Checking the original order. Avoid submitting another swap."} Resume from Portfolio on this device.</p>}</>}
+    {swap.feeVersion===1&&<small>{app.demo?"Virtual fee deducted on simulated fill.":"Accrued on verified fills. Settle from 2 tADA in Rewards."} <Link href="/rewards" className="text-link">View statement ↗</Link></small>}
     <ErrorNotice message={error}/>
     {review && <button className="button primary full" disabled={!!busy || (!app.demo && app.wallet!==account)} onClick={confirm}>{busy || (app.demo?"Confirm simulation":"Sign with "+account?.label)}</button>}
     {record && !done && status?.canRetry && <button className="button secondary" disabled={!!busy} onClick={()=>run("Resending…",()=>send(record))}>Resend identical signed order</button>}

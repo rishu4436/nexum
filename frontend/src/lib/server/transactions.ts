@@ -77,6 +77,7 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
 
   try {
     if (action === "swap") {
+      if (!sealReview) throw new HttpError(409, "Use the hosted exchange to review a Preprod swap.");
       const result = await buildSwap(chain, payer.wallet, owner, input.swap);
       built = result.built;
       selection = result.selection;
@@ -208,7 +209,7 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
   }
 }
 
-export async function validateWitnesses(intent: SwapIntent, input: string) {
+export async function validateWitnesses(intent: Pick<SwapIntent,"hash"|"cbor"|"evidence">, input: string) {
   let witnessSet: TransactionWitnessSet;
   if (/^8[34]/.test(input)) {
     const signed = Transaction.fromCbor(TxCBOR(input));

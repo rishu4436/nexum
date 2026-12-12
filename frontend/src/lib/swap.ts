@@ -3,7 +3,7 @@ export const DEPOSIT = 2_000_000n;
 export const BATCH_FEE = 2_000_000n;
 export type Pool = { asset: string; ref: string; ada: string; min: string; feeA: number; feeB: number; observedAt: number };
 export type Swap = { asset: string; from: "tADA" | "token"; amount: string; slippage: number; minimum: string; pool: string };
-export type SwapReview = Swap & { expected: string; expiry: number };
+export type SwapReview = Swap & { expected: string; expiry: number; feeVersion?: 1 };
 export type Execution = { state: "waiting" | "unverified" | "filled" | "returned"; tx?: string; received?: string };
 export const unitPattern = /^[0-9a-f]{56}(?:[0-9a-f]{2}){0,32}$/;
 export const ticker = (asset: string) => asset === MIN ? "MIN" : "units";

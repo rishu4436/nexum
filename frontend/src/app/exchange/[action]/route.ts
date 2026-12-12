@@ -1,5 +1,9 @@
 import { type NextRequest } from "next/server";
 import { z } from "zod";
+import { publicAccount, balanceOf, reconcile, registerOrder } from "@/lib/server/alpha-ledger";
+import { payInvoice, retryPayment, reviewPayment } from "@/lib/server/fee-payment";
+import { SETTLEMENT_MIN } from "@/lib/alpha";
+import { paymentAddress } from "@/lib/domain";
 import { hostSettings } from "@/lib/host";
 import { configuredNetwork, getChain, verifiedWallet } from "@/lib/server/chain";
 import { ensureSameOrigin, failure, HttpError, json, rateLimit, readInput } from "@/lib/server/http";
@@ -25,6 +29,10 @@ export async function GET(request:NextRequest,context:Context) {
       nufiEnabled:process.env.NEXUM_NUFI_PREPROD==="true" && !!process.env.DEMETER_API_KEY});
     const unit=request.nextUrl.searchParams.get("asset") ?? undefined;
     const chain=await getChain();
+    if(action==="account"){
+      const address=paymentAddress.parse(request.nextUrl.searchParams.get("address"));
+      return json(publicAccount(await reconcile(chain,address),chain.now));
+    }
     if(action==="markets") return json(await marketPools(chain));
     if(action==="pool") return json(await readPool(chain,unit));
     if(action==="history") return json(await marketHistory(chain,unit));
@@ -37,6 +45,9 @@ export async function POST(request:NextRequest,context:Context) {
     guard(request,action);
     ensureSameOrigin(request);
     const body=await readInput(request);
+    if(action==="fee-review") return json(await reviewPayment(await getChain(),body));
+    if(action==="fee-pay") return json(await payInvoice(await getChain(),body));
+    if(action==="fee-retry") return json(await retryPayment(await getChain(),z.object({address:paymentAddress}).parse(body).address));
     if(action==="balance"){
       const {address,utxos,network}=transactionInput.shape.wallet.parse(body);
       if(network!=="preprod") throw new HttpError(400,"Connect a Preprod wallet.");
@@ -48,6 +59,11 @@ export async function POST(request:NextRequest,context:Context) {
     if(action==="review"){
       const input=transactionInput.parse(body);
       if(input.action!=="swap" || input.wallet.network!=="preprod" || !input.swap) throw new HttpError(400,"Choose a Preprod swap.");
+      if(z.object({feeVersion:z.literal(1)}).safeParse(body).success===false)
+        throw new HttpError(409,"Refresh Trade to review the 0.1% platform fee on fills.");
+      const account=await reconcile(await getChain(),input.wallet.address);
+      if(balanceOf(account).owed>=SETTLEMENT_MIN)
+        throw new HttpError(409,"Settle your accrued swap fees in Rewards before reviewing another order.");
       return json(await prepareTransaction(input,undefined,seal));
     }
     const {receipt,witnesses}=z.object({receipt:z.string().min(40).max(150000),witnesses:z.string().regex(/^(?:[a-f0-9]{2})+$/).max(24000).optional()}).parse(body);
@@ -55,6 +71,7 @@ export async function POST(request:NextRequest,context:Context) {
     if(action==="authorize" && !order.signed && witnesses) {
       if(order.expires<=Date.now()) throw new HttpError(409,"Quote expired. Please review a fresh quote.");
       const signed=await validateWitnesses(order,witnesses).catch(()=>{throw new HttpError(400,"The wallet signature did not match this review.");});
+      await registerOrder(order);
       return json({receipt:seal({...order,signed,signedAt:Date.now()}),hash:order.hash});
     }
     if(!order.signed) throw new HttpError(400,"A signed order is required.");

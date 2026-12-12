@@ -1,4 +1,5 @@
 "use client";
+import { SwapRewards } from "./swap-rewards";
 
 import { TokenLogo, LaunchLogo } from "./token-logo";
 import Link from "next/link";
@@ -158,8 +159,8 @@ export function Rewards({ onConnect }: { onConnect: () => void }) {
   const app = useApp();
   const result = useData<{ credits: { hash: string; campaign: string; points: number; principal: string; status: string }[] }>(app.wallet && !app.demo ? `rewards/${app.wallet.address}` : null, app.revision);
   const credits = result.data?.credits ?? [];
-  return <><Heading title="Rewards" subtitle="Non-monetary points for confirmed, eligible campaign contributions." /><ErrorNotice message={result.error} />
-    <div className="panel reward-banner"><span className="signal-icon violet"><Gift size={22} /></span><div><small>Recorded points</small><strong>{!app.demo && !result.data ? "—" : credits.reduce((sum, item) => sum + item.points, 0).toLocaleString()}</strong></div></div>
+  return <><Heading title="Rewards" subtitle="Track swap points, platform fees and campaign rewards." /><SwapRewards onConnect={onConnect}/><ErrorNotice message={result.error} />
+    <div className="panel reward-banner"><span className="signal-icon violet"><Gift size={22} /></span><div><small>Campaign points</small><strong>{!app.demo && !result.data ? "—" : credits.reduce((sum, item) => sum + item.points, 0).toLocaleString()}</strong></div></div>
     <section className="section panel stack"><h2>Campaign activity</h2><p>Open an active campaign link and contribute during its eligibility window. Points appear after the receipt is confirmed. They have no cash value.</p>{credits.length ? <div className="table-scroll"><table><thead><tr><th>Campaign</th><th>Principal</th><th>Points</th><th>Status</th><th>Confirmation</th></tr></thead><tbody>{credits.map((item) => <tr key={`${item.hash}-${item.campaign}`}><td>{item.campaign}</td><td>{formatAda(item.principal)}</td><td>{item.points}</td><td><Status value={item.status} /></td><td><Explorer tx={item.hash} network={app.network} /></td></tr>)}</tbody></table></div> : <p>{app.demo ? "Demo activity does not earn points." : !app.wallet ? "Connect to check eligible receipts." : result.loading ? "Checking receipts…" : result.error ? "Activity unavailable." : "No confirmed campaign contributions for the connected wallet."}</p>}
       {!app.wallet && !app.demo && <button className="button secondary" onClick={onConnect}><Wallet size={16} /> Connect wallet</button>}</section>
   </>;

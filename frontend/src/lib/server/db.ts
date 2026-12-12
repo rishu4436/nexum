@@ -440,3 +440,16 @@ export function campaignStats(project:string,launch:string):Totals[] {
   }
   return [...rows.values()];
 }
+
+// Local Preprod uses the same optimistic concurrency contract as hosted private Blob.
+export function localExchangeLedger(key:string) {
+  const database=db();
+  database.exec("CREATE TABLE IF NOT EXISTS exchange_accounts (account TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL)");
+  return database.prepare("SELECT revision,data FROM exchange_accounts WHERE account=?").get(key) as {revision:number;data:string}|undefined;
+}
+export function saveLocalExchangeLedger(key:string,revision:number|undefined,data:string) {
+  const database=db();
+  return revision===undefined
+    ? database.prepare("INSERT OR IGNORE INTO exchange_accounts VALUES (?,1,?)").run(key,data).changes===1
+    : database.prepare("UPDATE exchange_accounts SET revision=revision+1,data=? WHERE account=? AND revision=?").run(data,key,revision).changes===1;
+}

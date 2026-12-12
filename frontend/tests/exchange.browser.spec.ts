@@ -21,6 +21,12 @@ test("Demo discovery, chart, bidirectional swap, receipt and persistence stay is
   await expect(page.getByText("Simulation complete",{exact:true})).toBeVisible();
   await page.reload();
   await expect(page.getByText("Demo mode",{exact:true})).toBeVisible();
+  const statement=await page.context().newPage();
+  await statement.goto("/rewards?demo=1");
+  const points = statement.getByRole("region",{name:"NEXUM swap points"});
+  await expect(points.getByText("0.625 Demo ADA",{exact:true})).toBeVisible();
+  await expect(points.getByText("9 / 10",{exact:true})).toBeVisible();
+  await statement.close();
   await page.getByLabel("Reverse swap direction").click();
   await page.getByRole("button",{name:"Max",exact:true}).click();
   await expect(page.locator("#swap-in")).toHaveValue("2938");

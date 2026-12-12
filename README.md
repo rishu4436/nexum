@@ -4,6 +4,10 @@ NEXUM is a Cardano app for protected token launches. Buyers can verify launch te
 
 See the [current version](VERSION), [changelog](CHANGELOG.md), and [milestone status](docs/STATUS.md) for project progress and release evidence.
 
+## Trading fees and NEXUM Points
+
+Live Preprod swaps accrue a 0.1% platform fee on verified fills. Open **Rewards** to see the balance, settle from 2 tADA, and track the 15-day score for eligible MIN trades. Demo has its own virtual fees and points. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
+
 ## Wallet and creator tools
 
 Live uses Cardano Preprod. Open **Connect wallet** and choose Google through NuFi or a detected CIP-30 wallet such as Eternl or Lace. Open the connected wallet to see tokens, activity, protected positions and the receive QR. Previously connected addresses are view-only in this tab. Switch wallets to change the signer. Disconnect clears the list. Demo has a separate virtual wallet and never asks for a signature.

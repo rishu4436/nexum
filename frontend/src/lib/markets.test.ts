@@ -21,12 +21,12 @@ it("simulates both directions, deducts fees and rejects an old quote",()=>{
   const spec={asset,pool:pool!.ref,amount:"5000000",minimum:quote.minimum,from:"tADA" as const,slippage:50};
   const next=simulateOrder(initial,spec,3);
   expect(next.tokens.ARC).toBe(quote.expected);
-  expect(next.balance).toBe("2492800000");
+  expect(next.balance).toBe("2492795000");
   expect(()=>simulateOrder(next,spec,4)).toThrow(/pool changed/);
   const after=simulatedMarkets(next)[0].pool!;
   const reverse=calculate(after,"token",BigInt(quote.expected),50)!;
   const sold=simulateOrder(next,{...spec,pool:after.ref,from:"token",amount:quote.expected,minimum:reverse.minimum},5);
   expect(sold.tokens.ARC).toBe("0");
-  expect(sold.balance).toBe(String(BigInt(next.balance)+BigInt(reverse.expected)-2200000n));
+  expect(sold.balance).toBe(String(BigInt(next.balance)+BigInt(reverse.expected)-2200000n-BigInt(reverse.expected)/1000n));
   expect(newDemo(6).tokens).toEqual({});
 });

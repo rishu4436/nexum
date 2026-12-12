@@ -1,7 +1,8 @@
 import "server-only";
+import { Transaction, TxCBOR } from "@meshsdk/core-cst";
 import { createHash } from "node:crypto";
 import { builtinByteString as bytes, conStr, conStr0 as c, deserializeAddress, deserializeDatum, integer,
-  list, metadata, output, pubKeyAddress, scriptAddress, serializeAddressObj, TxBuilder, validity, type TxWallet } from "@meshsdk/core";
+  guard, list, metadata, output, pubKeyAddress, scriptAddress, serializeAddressObj, TxBuilder, validity, type TxWallet } from "@meshsdk/core";
 import { BATCH_FEE, calculate, DEPOSIT, MIN, unitPattern, type Execution, type Pool, type Swap, type SwapReview } from "../swap";
 import type { Chain } from "./chain";
 import { HttpError } from "./http";
@@ -58,8 +59,8 @@ export function orderParts(owner: string, swap: SwapReview) {
     c([conStr(ada ? 1 : 0, []), c([integer(amount)]), integer(BigInt(swap.minimum)), conStr(1, [])]),
     integer(BATCH_FEE), c([list([integer(BigInt(swap.expiry)), integer(500000n)])])]);
   const selection = { address, datum: true, lovelace: String(lovelace), unit: ada ? undefined : swap.asset };
-  const parts = [output({ address, value, datum: { type: "inline", data: { type: "JSON", content: datum } } }),
-    metadata({ metadataLabel: 674, value: { msg: ["SDK Minswap: Swap Exact In Order"] } })];
+  const parts = [guard.pubKey({address:owner}), output({ address, value, datum: { type: "inline", data: { type: "JSON", content: datum } } }),
+    metadata({ metadataLabel: 674, value: { msg: ["SDK Minswap: Swap Exact In Order","NEXUM v1: 0.1% of ADA on fill; settle separately"] } })];
   return { parts, selection };
 }
 
@@ -68,7 +69,7 @@ export async function buildSwap(chain: Chain, wallet: TxWallet, owner: string, s
   const quote = swap && calculate(pool, swap.from, BigInt(swap.amount), swap.slippage);
   if (!swap || !quote || swap.pool !== pool.ref || swap.minimum !== quote.minimum)
     throw new HttpError(409, "The pool or price changed. Refresh the quote and review the new minimum.");
-  const review = { ...swap, expected: quote.expected, expiry: Date.now() + 1200000 };
+  const review: SwapReview = { ...swap, feeVersion: 1, expected: quote.expected, expiry: Date.now() + 1200000 };
   const { parts, selection } = orderParts(owner, review);
   const builder = new TxBuilder({ network: chain.network, provider: chain.provider });
   const built = await builder.build([...parts, validity({ until: Date.now() + 240000 })], { payer: wallet })
@@ -99,6 +100,15 @@ export function classifySpend(batch: Tx, hash: string, index: number, owner: str
   return unknown;
 }
 
+export function usedApplyOrder(cbor:string, batchHash:string, orderHash:string, outputIndex:number) {
+  const transaction=Transaction.fromCbor(TxCBOR(cbor));
+  if(!transaction.isValid() || transaction.getId()!==batchHash) return false;
+  const inputs=transaction.body().inputs().toCore().sort((a,b)=>a.txId.localeCompare(b.txId)||a.index-b.index);
+  const index=inputs.findIndex(input=>input.txId===orderHash && input.index===outputIndex);
+  const spend=transaction.witnessSet().redeemers()?.values().find(item=>item.tag()===0 && Number(item.index())===index);
+  return index>=0 && spend?.data().asConstrPlutusData()?.getAlternative()===0n;
+}
+
 export async function execution(chain: Chain, hash: string, index: number, owner: string, swap: SwapReview): Promise<Execution> {
   try {
     const placed: Tx = await chain.provider.get("txs/" + hash + "/utxos");
@@ -108,7 +118,14 @@ export async function execution(chain: Chain, hash: string, index: number, owner
     const detail = await chain.provider.get("txs/" + tx);
     if (detail.hash !== tx || detail.valid_contract !== true) return { state: "unverified" };
     const batch: Tx = await chain.provider.get("txs/" + tx + "/utxos");
-    if (batch.hash === tx) return classifySpend(batch, hash, index, owner, swap);
+    if (batch.hash === tx) {
+      const outcome=classifySpend(batch,hash,index,owner,swap);
+      if(outcome.state==="filled" && swap.feeVersion===1) {
+        const raw=await chain.provider.get("txs/"+tx+"/cbor");
+        if(!usedApplyOrder(typeof raw==="string"?raw:raw.cbor,tx,hash,index)) return {state:"unverified",tx};
+      }
+      return outcome;
+    }
   } catch { /* A delayed index cannot prove failure or execution. */ }
   return { state: "unverified" };
 }

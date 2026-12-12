@@ -4,6 +4,9 @@ Record completed changes here under `Unreleased` until they meet the [milestone'
 
 ## Unreleased
 
+- Accrue a 0.1% Preprod platform fee on verified Minswap fills. Add a wallet-approved settlement statement, fee disclosures at quote and review, and recovery of ambiguous treasury payments.
+- Add rolling 15-day NEXUM Points for verified net MIN purchases, a daily UTC history and isolated practice points in Demo. See [fee and points rules](docs/SWAP-FEES-AND-POINTS.md).
+
 - Pin the Vercel configuration helper to patched Zod 4.6.7 in the frontend dependency tree.
 - Add embedded wallet controls for NuFi and connected Cardano wallets, including balances, positions, activity, receive QR and signer switching. Give Demo its own virtual wallet panel.
 - Add branded Magic Links, QR export, banner uploads, campaign-specific checkout pages and inline, popup and floating widgets with Studio previews.
