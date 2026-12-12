@@ -13,7 +13,7 @@ const embedOrigins = new Set((process.env.NEXUM_EMBED_ORIGINS || "http://localho
 }));
 
 // Demo frames only render a simulated quote. All real approvals remain first-party.
-if (process.env.NEXUM_HOST_MODE === "demo") embedOrigins.add("https:");
+if (process.env.NEXUM_HOST_MODE === "demo" && process.env.NEXUM_PUBLIC_NETWORK !== "preprod") embedOrigins.add("https:");
 
 const config: NextConfig = {
   poweredByHeader: false,
@@ -25,7 +25,7 @@ const config: NextConfig = {
   outputFileTracingExcludes: { "/*": ["./.nexum/**/*", "./.env.local"] },
   async rewrites() {
     const backend = process.env.NEXUM_LIVE_API_ORIGIN?.trim();
-    if (process.env.NEXUM_DISCOVERY_CATALOG || process.env.NEXUM_HOST_MODE !== "live" || !backend) return [];
+    if (process.env.NEXUM_PUBLIC_NETWORK === "mainnet" || process.env.NEXUM_DISCOVERY_CATALOG || (process.env.NEXUM_HOST_MODE !== "live" && !(process.env.NEXUM_HOST_MODE==="demo" && process.env.NEXUM_PUBLIC_NETWORK==="preprod")) || !backend) return [];
     const url = new URL(backend);
     if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
       throw new Error("NEXUM_LIVE_API_ORIGIN must be an HTTPS origin");

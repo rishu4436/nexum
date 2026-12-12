@@ -55,6 +55,8 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
 
   return <>
     <a className="skip-link" href="#main">Skip to content</a>
+    {app.host.preprodDemo && <div className="demo-bar"><span><strong>Demo · Cardano Preprod</strong> · Test ADA</span>
+      {app.host.liveUrl && <a href={app.host.liveUrl}>Mainnet markets ↗</a>}</div>}
     {app.demo && <div className="demo-bar"><span><Activity size={15} /> <strong>Demo mode</strong> · Simulation · No wallet required</span><div className="row"><button onClick={() => {
         for(const key of Object.keys(localStorage))if(key.startsWith("nexum.demo.creator.v1/"))localStorage.removeItem(key);
         app.setDemo(newDemo(Date.now()));location.reload();

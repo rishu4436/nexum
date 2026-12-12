@@ -91,7 +91,7 @@ export function SwapPanel({ onConnect, initialAsset, orderId }: { onConnect: () 
         <div><small>ADA reserve</small><strong>{pool?number(Number(pool.ada)/1e6):"—"}</strong></div>
         <div><small>Token reserve</small><strong>{pool?displayUnits(pool.min,asset):"—"}</strong></div>
       </div>
-      <div id="token-chart"><MarketChart points={points} symbol={market.symbol} loading={data.loading||series.loading} error={series.error} demo={demo}/></div>
+      <div id="token-chart"><MarketChart points={points} symbol={market.symbol} loading={data.loading||series.loading} key={asset} error={data.error||series.error} demo={demo}/></div>
       {!demo && <details><summary>Asset identity & liquidity</summary><div className="stack"><code className="break">{asset}</code>
         {pool && <div className="row">Pool output <Explorer tx={pool.ref.split("#")[0]} network="preprod"/></div>}
         <small>Confirm the asset ID before signing. Anyone can issue tokens with the same ticker. Custom token amounts use raw units.</small>

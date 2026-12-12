@@ -30,3 +30,8 @@ it("simulates both directions, deducts fees and rejects an old quote",()=>{
   expect(sold.balance).toBe(String(BigInt(next.balance)+BigInt(reverse.expected)-2200000n-BigInt(reverse.expected)/1000n));
   expect(newDemo(6).tokens).toEqual({});
 });
+
+it("adds executed ADA volume per interval and retains an isolated first trade",()=>{
+  expect(candles([{time:1,price:2,volume:4},{time:2,price:3,volume:7},{time:900000,price:1,volume:1}],5))
+    .toEqual([{time:0,open:2,high:3,low:2,close:3,volume:11},{time:900000,open:1,high:1,low:1,close:1,volume:1}]);
+});

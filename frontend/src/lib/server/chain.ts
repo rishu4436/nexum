@@ -10,6 +10,7 @@ import {
 import { DemeterProvider, validDemeterKey } from "nexum-off-chain/demeter";
 
 import { chainName, formatAda, formatUnits, parseLaunchId, statusAt, type BeneficiaryVesting, type ChainName, type Launch, type PassportClaim } from "../domain";
+import { mainnetMarketsHost } from "../host";
 import { indexedSpend, spendLookup, spendRedeemer } from "./chain-evidence";
 import { type Project, projectForLaunch } from "./db";
 import { HttpError } from "./http";
@@ -67,6 +68,7 @@ async function chainClock(provider: Provider) {
 }
 
 export async function getChain(): Promise<Chain> {
+  if (mainnetMarketsHost()) throw new HttpError(403,"Mainnet transaction services are offline.");
   if (!providerConfigured()) throw new HttpError(503, "Configure a Cardano provider for this network");
   const name = configuredNetwork();
   try {

@@ -2,7 +2,7 @@ import { MIN, type Pool } from "./swap";
 import { websiteUrl, xHandle, type Launch, type ProjectDescription } from "./domain";
 import type { DemoState } from "./demo";
 
-export type Point = { time: number; price: number };
+export type Point = { time: number; price: number; volume?: number };
 export type Market = { asset: string; name: string; symbol: string; pool?: Pool; website?: string; x?: string; launch?: string; supply?: string };
 export const scale = (asset: string) => asset === MIN ? 1e6 : 1;
 export const priceOf = (pool: Pool) => Number(pool.ada) / 1e6 * scale(pool.asset) / Number(pool.min);
@@ -62,13 +62,14 @@ export function demoHistory(pool: Pool): Point[] {
     return { time: pool.observedAt - t*600000, price: price * (1 + 0.027*Math.sin(t*.45) + .038*Math.sin(t*.11) + .009*Math.sin(t*seed) - t*.00065) };
   });
 }
+export type Candle = { time:number; open:number; high:number; low:number; close:number; volume?:number };
 export function candles(points: Point[], minutes: number) {
-  const grouped: { time:number; open:number; high:number; low:number; close:number }[] = [];
-  for (const {time,price} of points) {
+  const grouped: Candle[] = [];
+  for (const {time,price,volume} of points) {
     const bucket = Math.floor(time/(minutes*60000))*minutes*60000;
     const prev = grouped.at(-1);
-    if (!prev || prev.time !== bucket) grouped.push({ time:bucket, open:price, high:price, low:price, close:price });
-    else { prev.high=Math.max(prev.high,price); prev.low=Math.min(prev.low,price); prev.close=price; }
+    if (!prev || prev.time !== bucket) grouped.push({ time:bucket, open:price, high:price, low:price, close:price, ...(volume===undefined ? {} : {volume}) });
+    else { prev.high=Math.max(prev.high,price); prev.low=Math.min(prev.low,price); prev.close=price; if(volume!==undefined) prev.volume=(prev.volume??0)+volume; }
   }
   return grouped;
 }

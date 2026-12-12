@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { campaignId,designSchema } from "./lib/distribution";
 import { HttpError, readInput } from "./lib/server/request-body";
-import { publicDiscoveryOnly } from "./lib/host";
+import { hostSettings, mainnetMarketsHost, publicDiscoveryOnly } from "./lib/host";
 import { launchId } from "./lib/domain";
 
 // Only the read-only preview may be framed. Wallet and Studio routes remain first-party.
 export async function proxy(request:NextRequest){
   const response=NextResponse.next();
+  if(mainnetMarketsHost()){
+    const path=request.nextUrl.pathname;
+    if(path==="/api/health" || path==="/exchange/health") return NextResponse.json({ok:true,network:"mainnet",readOnly:true,providerConfigured:false});
+    if(["/api/","/exchange/","/artwork/"].some(prefix=>path.startsWith(prefix))) return NextResponse.json({error:"Mainnet is available for market discovery. Transaction services are offline."},{status:403});
+    return response;
+  }
   if(publicDiscoveryOnly()) return response;
   if(request.nextUrl.pathname.startsWith("/api/transactions/review")){
-    if(request.method!=="POST" || process.env.NEXUM_HOST_MODE!=="live" || !process.env.NEXUM_LIVE_API_ORIGIN) return response;
+    if(request.method!=="POST" || hostSettings().mode!=="live" || !process.env.NEXUM_LIVE_API_ORIGIN) return response;
     // The persistent sale API can be deployed independently of the hosted exchange.
     try{
       const body=await readInput(request.clone());
@@ -22,8 +28,9 @@ export async function proxy(request:NextRequest){
         {status:error instanceof HttpError?error.status:400});
     }
   }
+  if(!request.nextUrl.pathname.startsWith("/embed/"))return response;
   const id=request.nextUrl.pathname.split("/")[2], backend=process.env.NEXUM_LIVE_API_ORIGIN;
-  if(!launchId.safeParse(id).success||!backend||process.env.NEXUM_HOST_MODE!=="live")return response;
+  if(!launchId.safeParse(id).success||!backend||hostSettings().mode!=="live")return response;
   const channel=campaignId(request.nextUrl.searchParams.get("campaign")??"");
   const host=new URL(backend);
   if(host.protocol!=="https:"||host.username||host.password)return response;
@@ -40,4 +47,4 @@ export async function proxy(request:NextRequest){
   }catch{ /* Keep the static allowlist when the project cannot be checked. */ }
   return response;
 }
-export const config={matcher:["/embed/:path*","/api/transactions/review/:path*"]};
+export const config={matcher:["/embed/:path*","/api/:path*","/artwork/:path*","/exchange/:path*"]};

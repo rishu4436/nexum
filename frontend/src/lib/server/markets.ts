@@ -1,8 +1,8 @@
 import "server-only";
-import { deserializeDatum } from "@meshsdk/core";
-import { priceOf, type Point } from "../markets";
+import { deserializeAddress, deserializeDatum } from "@meshsdk/core";
+import { scale, type Point } from "../markets";
 import { MIN, unitPattern, type Pool } from "../swap";
-import { AUTH, POOL, decodePool, lpUnit, type Output } from "./minswap";
+import { AUTH, ORDER, POOL, decodePool, usedApplyOrder, lpUnit, type Output } from "./minswap";
 import type { Chain } from "./chain";
 import { HttpError } from "./http";
 
@@ -33,32 +33,55 @@ export function marketPools(chain: Chain) {
     return [...found.values()].sort((a,b)=>Number(b.ada)-Number(a.ada)).slice(0,30);
   });
 }
+type Batch = {hash:string; inputs:Output[]; outputs:Output[]};
+type Node = {constructor:bigint;fields:Node[];bytes:string;int:bigint};
+
+export function tradeCandidate(batch:Batch, unit:string, time:number) {
+  const spent=batch.inputs.filter(i=>!i.reference&&!i.collateral);
+  const orders=spent.filter(i=>deserializeAddress(i.address).scriptHash===ORDER);
+  if(orders.length!==1 || !orders[0].inline_datum || !orders[0].tx_hash) return;
+  const before=spent.filter(o=>o.address===POOL);
+  const after=batch.outputs.filter(o=>!o.collateral && o.address===POOL);
+  if(before.length!==1 || after.length!==1) return;
+  try {
+    decodePool(before[0],time,unit);
+    decodePool(after[0],time,unit);
+    const datum=deserializeDatum<Node>(orders[0].inline_datum).fields;
+    const [policy,name]=datum[5].fields;
+    const step=datum[6];
+    if(policy.bytes+name.bytes!==lpUnit(unit) || step.constructor!==0n || step.fields[1].constructor!==0n) return;
+    const bought=step.fields[0].constructor===1n;
+    if(!bought && step.fields[0].constructor!==0n) return;
+    const delta=(asset:string)=>BigInt(after[0].amount.find(a=>a.unit===asset)!.quantity)-BigInt(before[0].amount.find(a=>a.unit===asset)!.quantity);
+    const ada=delta("lovelace")*(bought?1n:-1n), tokens=delta(unit)*(bought?-1n:1n);
+    if(ada<=0n || tokens<=0n || (bought?ada:tokens)!==step.fields[1].fields[0].int ||
+       (bought?tokens:ada)<step.fields[2].int) return;
+    const volume=Number(ada)/1e6;
+    return {hash:orders[0].tx_hash,index:orders[0].output_index,point:{time,volume,price:volume*scale(unit)/Number(tokens)}};
+  } catch { return; } // Unsupported pool/order variants have no attributable execution price.
+}
+
 export async function marketHistory(chain: Chain, unit = MIN):Promise<Point[]> {
   if (!unitPattern.test(unit)) throw new HttpError(400,"Invalid asset ID.");
   return cached("history:"+unit,120000,async () => {
     const rows:Row[] = await chain.provider.get("assets/"+lpUnit(unit)+"/transactions?order=desc&count=24");
-    const points: Point[] = [];
-    let next=0, failures=0;
-    // Bound concurrent indexer calls and keep sparse observations sparse.
+    // Retain the indexer's transaction order even when requests finish out of order.
+    const points:(Point|undefined)[]=new Array(rows.length);
+    let next=0;
     async function worker() {
-      while(next<rows.length && failures<3) {
-        const row=rows[next++];
-        if (!/^[a-f0-9]{64}$/.test(row.tx_hash) || !Number.isSafeInteger(row.block_time)) continue;
-        try {
-          const tx:{outputs:Output[]} = await chain.provider.get("txs/"+row.tx_hash+"/utxos");
-          for (const out of tx.outputs) {
-            if (out.address !== POOL) continue;
-            try {
-              const pool = decodePool({...out,tx_hash:row.tx_hash},row.block_time*1000,unit);
-              points.push({time:pool.observedAt,price:priceOf(pool)});
-              break;
-            } catch { /* LP transfers alone are not price samples. */ }
-          }
-        } catch { failures++; }
+      while(next<rows.length){
+        const index=next++, row=rows[index];
+        const batch:Batch=await chain.provider.get("txs/"+row.tx_hash+"/utxos");
+        if(batch.hash!==row.tx_hash) throw new Error("Incomplete transaction history");
+        const fill=tradeCandidate(batch,unit,row.block_time*1000);
+        if(!fill) continue;
+        const [detail,raw]=await Promise.all([chain.provider.get("txs/"+row.tx_hash),chain.provider.get("txs/"+row.tx_hash+"/cbor")]);
+        if(detail.hash===row.tx_hash && detail.valid_contract===true && usedApplyOrder(typeof raw==="string"?raw:raw.cbor,row.tx_hash,fill.hash,fill.index))
+          points[index]=fill.point;
       }
     }
-    await Promise.all([worker(),worker(),worker()]);
-    if (failures && points.length<2) throw new HttpError(503,"Pool history is temporarily unavailable.");
-    return points.sort((a,b)=>a.time-b.time);
+    try { await Promise.all([worker(),worker(),worker()]); }
+    catch { throw new HttpError(503,"Trade history is temporarily unavailable. Retry after indexing."); }
+    return points.reverse().filter((p):p is Point=>p!==undefined);
   });
 }

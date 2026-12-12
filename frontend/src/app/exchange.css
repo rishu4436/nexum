@@ -120,3 +120,13 @@
 }
 
 .logo-upload .text-link, .board-foot button.text-link { background:transparent; border:0; padding:6px; }
+
+.trading-plot { position:relative; height:clamp(230px,33vh,420px); min-width:0; overflow:hidden; }
+.expanded-plot .trading-plot {height:55vh}
+
+.mainnet-markets {max-width:1280px;margin:2rem auto;padding:0 clamp(1rem,4vw,4rem);}
+.mainnet-grid {display:grid;gap:1rem;grid-template-columns:minmax(200px,.8fr) minmax(0,2fr);align-items:start}
+.pool-choice {display:flex;align-items:center;text-align:left;gap:.6rem;background:transparent;color:inherit;border:1px solid transparent;border-radius:8px;padding:.65rem;width:100%}
+.pool-choice[aria-pressed=true] {border-color:#398276;background:#152c31}
+.pool-choice img {border-radius:50%}.pool-choice small {display:block}.pool-choice span:last-child {margin-left:auto}
+@media(max-width:760px){.mainnet-grid{grid-template-columns:minmax(0,1fr)}.mainnet-grid>section:first-child{max-height:245px;overflow:auto}}

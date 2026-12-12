@@ -1,6 +1,7 @@
 export interface HostSettings {
   mode: "both" | "demo" | "live";
   readOnly: boolean;
+  preprodDemo?: boolean;
   demoUrl?: string;
   liveUrl?: string;
 }
@@ -15,6 +16,9 @@ function siteUrl(value?: string) {
 export function hostSettings(): HostSettings {
   const configured = process.env.NEXUM_HOST_MODE;
   const mode = configured === "demo" || configured === "live" ? configured : "both";
+  if(mode==="demo" && process.env.NEXUM_PUBLIC_NETWORK==="preprod") return {
+    mode:"live",preprodDemo:true,readOnly:process.env.NEXUM_READ_ONLY==="true",liveUrl:siteUrl(process.env.NEXUM_LIVE_ORIGIN),
+  };
   return {
     mode,
     readOnly: mode === "demo" || process.env.NEXUM_READ_ONLY === "true",
@@ -24,5 +28,9 @@ export function hostSettings(): HostSettings {
 }
 
 export function publicDiscoveryOnly() {
-  return process.env.NEXUM_HOST_MODE === "live" && Boolean(process.env.NEXUM_DISCOVERY_CATALOG);
+  return (process.env.NEXUM_HOST_MODE === "live" || hostSettings().preprodDemo === true) && Boolean(process.env.NEXUM_DISCOVERY_CATALOG);
+}
+
+export function mainnetMarketsHost() {
+  return process.env.NEXUM_PUBLIC_NETWORK === "mainnet";
 }

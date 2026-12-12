@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { AppProvider } from "@/components/state";
-import { hostSettings } from "@/lib/host";
+import { mainnetMarketsHost, hostSettings } from "@/lib/host";
 import "./globals.css";
 import "./handbook.css";
 import "./exchange.css";
@@ -16,5 +16,5 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const host = hostSettings();
-  return <html lang="en"><body><AppProvider host={host} demoStart={host.mode === "demo" ? Date.now() : 0}>{children}</AppProvider></body></html>;
+  return <html lang="en"><body>{mainnetMarketsHost()?children:<AppProvider host={host} demoStart={host.mode === "demo" ? Date.now() : 0}>{children}</AppProvider>}</body></html>;
 }

@@ -13,7 +13,7 @@ const POLICY = "d6aae2059baee188f74917493cf7637e679cd219bdfbbf4dcbeb1d0b";
 export const AUTH = POLICY + "4d5350";
 const sha3 = (hex: string) => createHash("sha3-256").update(hex, "hex").digest("hex");
 export const lpUnit = (asset: string) => POLICY + sha3(sha3("") + sha3(asset));
-const ORDER = "da9525463841173ad1230b1d5a1b5d0a3116bbdeb4412327148a1b7a";
+export const ORDER = "da9525463841173ad1230b1d5a1b5d0a3116bbdeb4412327148a1b7a";
 export type Output = { address: string; tx_hash?: string; output_index: number; reference?: boolean; collateral?: boolean;
   amount: { unit: string; quantity: string }[]; inline_datum?: string; consumed_by_tx?: string | null };
 type Tx = { hash: string; inputs: Output[]; outputs: Output[] };
@@ -39,10 +39,11 @@ export async function readPool(chain: Chain, unit = MIN): Promise<Pool> {
   if (!unitPattern.test(unit) || unit.startsWith(POLICY)) throw new HttpError(400, "Use a native token policy ID and hex asset name.");
   try {
     const rows: Output[] = await chain.provider.get("addresses/" + POOL + "/utxos/" + lpUnit(unit) + "?count=100");
+    if(!rows.length) throw new HttpError(404,"Waiting for a verified Preprod pool and its first trade.");
     const pools = rows.filter(authentic(unit));
     if (rows.length >= 100 || pools.length !== 1 || !pools[0].tx_hash) throw new Error("Ambiguous liquidity");
     return decodePool(pools[0], chain.now, unit);
-  } catch { throw new HttpError(503, "No verified direct pool available. Check the asset ID or refresh after indexing."); }
+  } catch (error) { if(error instanceof HttpError) throw error; throw new HttpError(503, "No verified direct pool available. Check the asset ID or refresh after indexing."); }
 }
 
 export function orderParts(owner: string, swap: SwapReview) {

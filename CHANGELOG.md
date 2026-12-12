@@ -1,5 +1,12 @@
 # NEXUM changelog
 
+## Unreleased
+
+- Live shows Cardano Mainnet pools with pair-specific TradingView candles and USD volume from CoinGecko/GeckoTerminal. Mainnet is read-only.
+- The public Demo can run the wallet-connected Preprod workspace independently of the local simulator.
+- Preprod charts aggregate verified single exact-input Minswap executions. Liquidity deposits, ambiguous batches and empty intervals do not produce candles.
+
+
 Record completed changes here under `Unreleased` until they meet the [milestone's acceptance criteria](docs/STATUS.md). When a milestone is verified, update [VERSION](VERSION), date its changelog entry, and link to its commit and verification evidence.
 
 ## Unreleased

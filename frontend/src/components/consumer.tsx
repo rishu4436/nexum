@@ -1,10 +1,11 @@
 "use client";
+import { TradingChart } from "./trading-chart";
 import { SwapRewards } from "./swap-rewards";
 
 import { TokenLogo, LaunchLogo } from "./token-logo";
 import Link from "next/link";
 import { Activity, ArrowRight, Bookmark, ChartNoAxesCombined, ExternalLink, ShieldCheck, Wallet } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { demoResolve, readDemoLaunches } from "@/lib/demo";
 import { amountForLots, formatAda, formatUnits, hash, launchId, paymentAddress, shortId, type BeneficiaryVesting, type Position, type TransactionObservation } from "@/lib/domain";
@@ -191,53 +192,10 @@ type Candle = { time: number; open: number; high: number; low: number; close: nu
 function PriceHistory() {
   const [range, setRange] = useState<"48h" | "30d">("48h");
   const { data, loading } = useData<{ candles: Candle[]; source: string }>(`market/candles?range=${range}`);
-  const plot = useRef<HTMLCanvasElement>(null);
   const candles = data?.candles;
-  useEffect(() => {
-    const canvas = plot.current;
-    if (!canvas || !candles?.length) return;
-    const draw = () => {
-      const width = canvas.clientWidth;
-      const height = 196;
-      if (width < 10) return;
-      canvas.width = Math.floor(width * window.devicePixelRatio);
-      canvas.height = Math.floor(height * window.devicePixelRatio);
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.scale(window.devicePixelRatio, window.devicePixelRatio);
-      const lowest = Math.min(...candles.map((candle) => candle.low));
-      const highest = Math.max(...candles.map((candle) => candle.high));
-      const spread = highest - lowest || 1;
-      const chartWidth = width - 54;
-      const chartHeight = height - 24;
-      const y = (price: number) => 10 + ((highest - price) / spread) * chartHeight;
-      context.font = "11px system-ui";
-      for (let line = 0; line <= 4; line++) {
-        const tick = highest - (spread * line / 4);
-        const top = y(tick);
-        context.fillStyle = "#a2afc2";
-        context.fillText(usd.format(tick), chartWidth + 5, top + 4);
-        context.strokeStyle = "#263248";
-        context.beginPath(); context.moveTo(0, top); context.lineTo(chartWidth, top); context.stroke();
-      }
-      const space = chartWidth / candles.length;
-      const barWidth = Math.max(2, space * .58);
-      for (const [index, candle] of candles.entries()) {
-        const center = space * (index + .5);
-        const up = candle.close >= candle.open;
-        context.fillStyle = context.strokeStyle = up ? "#55d9ae" : "#ed8c9b";
-        context.beginPath(); context.moveTo(center, y(candle.low)); context.lineTo(center, y(candle.high)); context.stroke();
-        context.fillRect(center - barWidth / 2, Math.min(y(candle.open), y(candle.close)), barWidth, Math.max(1, Math.abs(y(candle.close) - y(candle.open))));
-      }
-    };
-    const observer = new ResizeObserver(draw);
-    observer.observe(canvas);
-    draw();
-    return () => observer.disconnect();
-  }, [candles]);
   const movingAverage = candles && candles.length >= 20 ? candles.slice(-20).reduce((sum, candle) => sum + candle.close, 0) / 20 : null;
   return <section className="panel stack" aria-label="ADA price history"><div className="row between wrap"><div><h2>ADA/USD price history</h2><small>Completed candles · Kraken market data</small></div><div className="segmented"><button aria-pressed={range === "48h"} onClick={() => setRange("48h")}>48 hours</button><button aria-pressed={range === "30d"} onClick={() => setRange("30d")}>30 days</button></div></div>
-    {candles?.length ? <><canvas ref={plot} className="market-chart" aria-hidden="true" />{movingAverage !== null && <small>20-period close average · {usd.format(movingAverage)}</small>}<details><summary>Accessible candle table</summary><div className="table-scroll"><table><thead><tr><th>UTC open</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>{candles.map((candle) => <tr key={candle.time}><td>{new Date(candle.time).toISOString().slice(0, 16).replace("T", " ")}</td><td>{usd.format(candle.open)}</td><td>{usd.format(candle.high)}</td><td>{usd.format(candle.low)}</td><td>{usd.format(candle.close)}</td></tr>)}</tbody></table></div></details></> : <p>{loading ? "Reading current candle history…" : "No completed candles are available from this source."}</p>}
+    {candles?.length ? <><TradingChart data={candles} label="ADA/USD price candles"/>{movingAverage !== null && <small>20-period close average · {usd.format(movingAverage)}</small>}<details><summary>Accessible candle table</summary><div className="table-scroll"><table><thead><tr><th>UTC open</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr></thead><tbody>{candles.map((candle) => <tr key={candle.time}><td>{new Date(candle.time).toISOString().slice(0, 16).replace("T", " ")}</td><td>{usd.format(candle.open)}</td><td>{usd.format(candle.high)}</td><td>{usd.format(candle.low)}</td><td>{usd.format(candle.close)}</td></tr>)}</tbody></table></div></details></> : <p>{loading ? "Reading current candle history…" : "No completed candles are available from this source."}</p>}
   </section>;
 }
 

@@ -138,3 +138,18 @@ Explore shows a sample of recent authenticated Minswap V2 pools. Its price is AD
 Trade uses a direct tADA pair and requires the user to review the transaction in a Preprod wallet. A confirmed placement and an executed payout are separate events. Portfolio reopens signed orders on the same browser. Do not clear storage while tracking. A provider timeout is inconclusive. Only the same sealed order can be retried before its ledger expiry. Demo uses virtual balances only.
 
 The hosted exchange uses dedicated same-origin `/exchange/*` routes. Set `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=demeter`, server-only `DEMETER_API_KEY`, and a stable, independent 32-byte random hex `NEXUM_SWAP_SEAL` on Live. Preserve this secret across deployments or existing encrypted browser receipts will be unreadable. Do not share credentials with the Demo deployment. The protected launch routes retain their existing API process and durable database.
+
+### Public markets and charts
+
+The [Live market directory](https://nexumoncardona.vercel.app/) runs with
+`NEXUM_PUBLIC_NETWORK=mainnet`. It reads Cardano pool OHLCV from GeckoTerminal, or CoinGecko Onchain Pro when
+`COINGECKO_PRO_API_KEY` is set server-side. Prices and volume are USD for the selected pool.
+Mainnet signing is disabled. The [Preprod Demo](https://nexumoncardona-demo.vercel.app/trade)
+uses `NEXUM_HOST_MODE=demo`, `NEXUM_PUBLIC_NETWORK=preprod`, `CARDANO_NETWORK=preprod`
+and the existing Preprod exchange configuration. Set its own origin, encrypted review key and private ledger store.
+With a detached discovery catalog the persistent creator service must reconnect before protected-sale writes resume.
+Local development can leave the public network setting blank for Yaci and the simulator.
+
+Preprod price and tADA volume use single-order exact-input executions in the latest 24 LP transactions.
+The indexer must show the authenticated pool transition, order amount and direction, and applied order redeemer.
+Candles can be sparse. Mainnet and Preprod use TradingView Lightweight Charts with per-pair data.
