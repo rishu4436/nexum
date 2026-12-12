@@ -4,6 +4,19 @@ NEXUM is a Cardano app for protected token launches. Buyers can verify launch te
 
 See the [current version](VERSION), [changelog](CHANGELOG.md), and [milestone status](docs/STATUS.md) for project progress and release evidence.
 
+## Cardano Preprod deployments
+
+The NEXUM Genesis launch (NXG) uses the following deployed scripts on Cardano Preprod, network magic 1.
+
+| Validator | Preprod script address | On-chain evidence |
+| --- | --- | --- |
+| NEXUM protected sale v2, spending and minting | `addr_test1wrf8gk6s2ymm5sze446r3h3mrqh60zjxl83kltw0x3fyk7gmgx9qk` | [Mint and initialize, output 0](https://preprod.cardanoscan.io/transaction/56109d704b7c6d478ba90fa6e5fc99ed94072046f5692f0b3a949254f21ad00a) held the state NFT and 500 NXG. |
+| ContractsLibrary team vesting, spending | `addr_test1wq3dukum8kmu960hemu584wg5mnxwxf3zsege9nkya4ghvg0mmkaq` | [Vesting lock, output 0](https://preprod.cardanoscan.io/transaction/2471bf6c1b3322c9a08535e99af5bfca97e00dc6978f0fb5b4504d281dd3c21c) held 100 NXG with an inline vesting datum. |
+
+**Minting policy ID for this launch:** `d2745b505137ba4059ad7438de3b182fa78a46f9e36fadcf34524b79`. The same parameterized script validates sale spends and governs the launch assets, including NXG (asset name hex `4e5847`) and the state NFT. The mint consumed anchor `6fc04f1095e22d6d0e33e46a4e033b23321672c8731ea88de240bd0f34cb3626#0`. Each new launch has its own anchor and policy ID.
+
+The vesting validator’s script hash is `22de5b9b3db7c2e9f7cef943d5c8a6e667193114328c9676276a8bb1`. It locks tokens under the launch policy above.
+
 ## Trading fees and rewards
 
 Live Preprod swaps accrue a 0.1% platform fee on verified fills. Open **Rewards** to review fees and settle from 2 tADA. NEXUM Points track lifetime qualified referrals for the platform TGE. Alpha Points track 15 UTC days of verified token purchases for future project sales and airdrops. The first $2 of daily USD-equivalent volume earns one Alpha Point, and each doubling earns one more. Demo has its own virtual wallets, fees and practice balances. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
