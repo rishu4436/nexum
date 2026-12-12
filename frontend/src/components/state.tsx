@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { connectSocialWallet, connectWallet, releaseSocialWallet, SOCIAL_WALLET, WALLET_KEY, walletEntry, WalletIdentityError, type WalletSession } from "@/lib/wallet";
+import { demoProfileKey, liveInviter } from "@/lib/referral";
 import { newDemo, readDemoLaunches, type DemoState } from "@/lib/demo";
 import { launchId, type ChainName, type Launch } from "@/lib/domain";
 import type { HostSettings } from "@/lib/host";
@@ -61,7 +62,7 @@ interface AppState {
 }
 
 const Context = createContext<AppState | null>(null);
-const DEMO_KEY = "nexum.demo.v1";
+
 const LIVE_TAB_KEY = "nexum.live-tab.v1";
 
 export function AppProvider({ children, host, demoStart }: { children: ReactNode; host: HostSettings; demoStart: number }) {
@@ -84,10 +85,14 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
-    if (host.mode === "live") return;
+    if (host.mode === "live") { liveInviter(); return; }
+    const DEMO_KEY=demoProfileKey();
     try {
       const raw = localStorage.getItem(DEMO_KEY);
-      if (raw) {
+      if (!raw && (host.mode==="demo" || DEMO_KEY.startsWith("nexum.demo.guest."))) {
+        const guest=newDemo(Date.now());
+        localStorage.setItem(DEMO_KEY,JSON.stringify(guest)); setDemoState(guest);
+      } else if (raw) {
         const parsed = JSON.parse(raw) as DemoState;
         if (typeof parsed.startedAt === "number" && /^\d+$/.test(parsed.balance) && Array.isArray(parsed.positions) && parsed.extra && parsed.tokens) setDemoState(parsed);
       }
@@ -102,6 +107,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
 
   const setDemo = useCallback((value: DemoState | null) => {
     if (host.mode === "live" || (host.mode === "demo" && !value)) return;
+    const DEMO_KEY=demoProfileKey();
     setDemoState(value);
     if (value) {
       sessionStorage.removeItem(LIVE_TAB_KEY);
@@ -113,6 +119,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
 
   useEffect(()=>{
     if(host.mode==="live"||isolatedEmbed||liveLaunch||!storedDemo)return;
+    const DEMO_KEY=demoProfileKey();
     function sync(e:StorageEvent){
       if(e.key!==DEMO_KEY||!e.newValue)return;
       try{const parsed=JSON.parse(e.newValue);if(typeof parsed.startedAt==="number"&&Array.isArray(parsed.positions)&&/^\d+$/.test(parsed.balance)&&parsed.tokens&&parsed.extra)setDemoState(parsed);}catch{}

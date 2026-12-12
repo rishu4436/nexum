@@ -2,13 +2,15 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { get, put } from "@vercel/blob";
 import { Transaction, TxCBOR } from "@meshsdk/core-cst";
-import { deserializeAddress } from "@meshsdk/core";
-import { SETTLEMENT_MIN, adaSide, feeFor, summarizePoints, type FeeAccount, type SwapFill } from "../alpha";
+import { deserializeAddress, pubKeyAddress, serializeAddressObj } from "@meshsdk/core";
+import { DAY_MS, REFERRAL_POINTS, SETTLEMENT_MIN, adaSide, feeFor, summarizePoints, type FeeAccount, type SwapFill } from "../alpha";
 import type { SwapIntent } from "./transactions";
 import { observePlacement } from "./swap-recovery";
 import type { Chain } from "./chain";
 import { localExchangeLedger,saveLocalExchangeLedger } from "./db";
 import { HttpError } from "./http";
+
+import { candleStart, hourlyRate } from "./reference-price";
 
 type Placement = Pick<SwapIntent,"hash"|"owner"|"evidence"|"ledgerEnd"> & {checked:number; input?:Payment["inputs"][number]};
 export type Payment = { hash:string; amount:string; signed:string; end:number; inputs:{hash:string;index:number}[] };
@@ -18,12 +20,22 @@ export interface Ledger {
   closed: Record<string,true>;
   payments: Record<string,string>;
   payment?: Payment;
+  inviter?: string;
+  // Each key is one referred payment credential. A positive credit is permanent.
+  referrals?: Record<string, {checked:number; order?:string}>;
+  priceChecks?: Record<string,number>;
 }
 export const emptyLedger = ():Ledger => ({pending:{},fills:{},closed:{},payments:{}});
-function key(owner:string) {
+export function referralCode(owner:string) {
   const {pubKeyHash} = deserializeAddress(owner);
   if (!owner.startsWith("addr_test1") || !pubKeyHash) throw new HttpError(400,"Use a Preprod payment address.");
-  return "exchange/v1/preprod/"+createHash("sha256").update(pubKeyHash).digest("hex")+".json";
+  return pubKeyHash;
+}
+function referralAddress(code:string) {
+  return serializeAddressObj(pubKeyAddress(code),0);
+}
+function key(owner:string) {
+  return "exchange/v1/preprod/"+createHash("sha256").update(referralCode(owner)).digest("hex")+".json";
 }
 async function load(owner:string) {
   if(!process.env.VERCEL && !process.env.BLOB_READ_WRITE_TOKEN) {
@@ -62,18 +74,34 @@ export function balanceOf(state:Ledger) {
 }
 export function publicAccount(state:Ledger, now:number):FeeAccount {
   const {owed,paid}=balanceOf(state);
-  return {points:summarizePoints(Object.values(state.fills),now),owed:String(owed),paid:String(paid),
+  const rows=Object.values(state.referrals??{});
+  const qualified=rows.filter(row=>row.order).length;
+  return {referrals:{qualified,pending:rows.length-qualified,points:qualified*REFERRAL_POINTS},points:summarizePoints(Object.values(state.fills),now),owed:String(owed),paid:String(paid),
     pendingOrders:Object.keys(state.pending).length,paymentHash:state.payment?.hash};
 }
-export async function registerOrder(order:SwapIntent) {
+export function bindInviter(state:Ledger,buyer:string,inviter?:string) {
+  if(inviter && /^[0-9a-f]{56}$/.test(inviter) && inviter!==buyer && !state.inviter &&
+    !Object.keys(state.fills).length && !Object.keys(state.pending).length && !Object.keys(state.closed).length) state.inviter=inviter;
+}
+export async function registerOrder(order:SwapIntent, inviter?:string) {
   if(order.evidence.swap?.feeVersion!==1) return;
   const {hash,owner,evidence,ledgerEnd}=order;
-  await updateLedger(owner,state=>{
+  const buyer=referralCode(owner);
+  const ledger=await updateLedger(owner,state=>{
     if(state.pending[hash]||state.fills[hash]||state.closed[hash]) return false;
     if(balanceOf(state).owed>=SETTLEMENT_MIN) throw new HttpError(409,"Settle accrued fees in Rewards and request a new quote.");
+    bindInviter(state,buyer,inviter);
     state.pending[hash]={hash,owner,evidence,ledgerEnd,checked:0,input:firstInput(order.cbor)};
     return true;
   });
+  if (ledger.inviter) {
+    await updateLedger(referralAddress(ledger.inviter),state=>{
+      const referrals=state.referrals??={};
+      if(referrals[buyer]) return false;
+      referrals[buyer]={checked:0};
+      return true;
+    });
+  }
 }
 function firstInput(cbor:string){
   const input=Transaction.fromCbor(TxCBOR(cbor)).body().inputs().toCore()[0];
@@ -154,4 +182,61 @@ export async function reconcile(chain:Chain,owner:string,priority?:string) {
     }
     return changed;
   });
+}
+
+// Independent of fee accrual. A market feed outage leaves the fill intact for a retry.
+async function pricePurchases(owner:string, ledger:Ledger, now:number) {
+  const hours=new Set(Object.values(ledger.fills)
+    .filter(f=>f.from==="tADA" && !f.usdMicrosPerAda && f.time>=now-15*DAY_MS)
+    .map(f=>candleStart(f.time)));
+  const work=[...hours].filter(h=>now-(ledger.priceChecks?.[h]??0)>30_000)
+    .sort((a,b)=>(ledger.priceChecks?.[a]??0)-(ledger.priceChecks?.[b]??0)).slice(0,4);
+  if (!work.length) return ledger;
+  const prices=new Map(await Promise.all(work.map(async h=>[h,await hourlyRate(h).catch(()=>undefined)] as const)));
+  return updateLedger(owner,state=>{
+    const checks=state.priceChecks??={};
+    for (const [h,rate] of prices) {
+      if(rate) delete checks[h];
+      else checks[h]=now;
+    }
+    for (const fill of Object.values(state.fills)) {
+      const rate=prices.get(candleStart(fill.time));
+      if(fill.from==="tADA" && rate && !fill.usdMicrosPerAda) fill.usdMicrosPerAda=rate;
+    }
+    return true;
+  });
+}
+
+export async function updateInviter(buyer:string, ledger:Ledger) {
+  if(!ledger.inviter || ledger.inviter===referralCode(buyer)) return;
+  const purchase=Object.values(ledger.fills).find(f=>f.from==="tADA");
+  if(!purchase) return;
+  await updateLedger(referralAddress(ledger.inviter),state=>{
+    const rows=state.referrals??={};
+    const code=referralCode(buyer);
+    if(rows[code]?.order) return false;
+    rows[code]={checked:Date.now(),order:purchase.order};
+    return true;
+  });
+}
+
+export async function rewardsAccount(chain:Chain, owner:string):Promise<FeeAccount> {
+  let ledger=await reconcile(chain,owner);
+  ledger=await pricePurchases(owner,ledger,chain.now);
+  await updateInviter(owner,ledger);
+  // An inviter can recover credit even if a referred wallet never returns.
+  const pending=Object.entries(ledger.referrals??{}).filter(([,v])=>!v.order && Date.now()-v.checked>30000)
+    .sort((a,b)=>a[1].checked-b[1].checked).slice(0,2);
+  if(pending.length){
+    await updateLedger(owner,state=>{
+      for(const [buyer] of pending) if(state.referrals?.[buyer]) state.referrals[buyer].checked=Date.now();
+      return true;
+    });
+    await Promise.all(pending.map(async ([buyer])=>{
+      const addr=referralAddress(buyer);
+      await updateInviter(addr,await reconcile(chain,addr));
+    }));
+    ledger=(await load(owner)).state;
+  }
+  return {...publicAccount(ledger,chain.now),referralCode:referralCode(owner)};
 }

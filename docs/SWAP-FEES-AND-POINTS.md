@@ -8,18 +8,17 @@ The rolling balance covers 15 days. Campaigns can set qualification thresholds, 
 
 ## Rules deployed on Cardano Preprod
 
-| Rule | NEXUM implementation and reason |
-| --- | --- |
-| Unit of account | tADA from the actual order or payout. Preprod assets have no reliable USD valuation. |
-| Account | Preprod payment key. The order requires that key to sign. Addresses using the same payment key share one statement. |
-| Eligible market | Only the exact Preprod MIN policy and asset name against ADA. Tick symbols cannot qualify a new pool. Demo uses its own ARC market. |
-| Eligible volume | Add verified ADA spent on buys and subtract ADA received on same-day sells of the eligible token. Floor each UTC day's net at zero. This reduces points from round trips. |
-| Points | 2, 4, 8, 16, …, 1,024 net tADA earn 1 through 10 points. Aggregate before applying the tier. Splitting one buy into many orders gives the same score. |
-| Clock | Use the execution block timestamp. Show the current UTC day plus the previous 14 dates. Today's points may change as more sells settle. |
-| Evidence | Register only a wallet-signed NEXUM order under the published fee terms. Require the exact order output, consuming transaction, Minswap apply-order redeemer, authentic pool transition and qualifying receiver payout. Wait for at least three block confirmations before posting. Deduplicate by placement hash. |
-| Member benefits | This release provides a non-transferable activity score. No balance points, tokens, redemptions, multipliers or claimable monetary rewards. Campaign contribution points retain their existing rules. |
+### Alpha Points for project token sales and airdrops
 
-For example, two purchases of 5 and 3 tADA earn three points together. Selling 4 tADA worth of that token on the same UTC day reduces net volume to 4 tADA and the day earns two points. Multiple payment keys can belong to one person. This design measures account activity and supplies no proof of unique human participation. A future reward-bearing campaign would need its own allocation rules, abuse review and atomic redemption accounting.
+The score sums daily tiers over the current UTC date and the previous 14. For every supported NEXUM market, verified ADA-to-token purchases contribute gross USD-equivalent volume. Sells earn zero and leave purchase volume intact. Aggregate purchases before rounding to whole microdollars. A daily total of $2 earns 1 point, $4 earns 2, $8 earns 3, $128 earns 7 and $2,048 earns 11. Every further doubling earns another point. Participating projects set their own eligibility and allocation rules.
+
+The execution block time selects the previous completed UTC hour’s Coinbase Exchange ADA/USD close. Test ADA uses that mainnet reference solely to express test volume. A missing candle leaves the purchase awaiting pricing. Account reconciliation retries and saves the historical rate with the fill. Existing verified purchases within the window use the same rules. [Coinbase candle specification](https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles)
+
+### NEXUM Points for the platform TGE referral campaign
+
+Share the personal link from Rewards. The first signed NEXUM order of a new Preprod payment credential binds the inviter. The inviter earns one lifetime NEXUM Point after the referred wallet completes a verified token purchase in any supported market. Multiple purchases, alternate addresses with the same payment key, self-referrals and returned orders cannot generate additional credits. An inviter can refresh Rewards to reconcile outstanding referrals independently. A wallet-level count does not establish unique people. Any future distribution will need published eligibility rules.
+
+Fills require an exact order output, the consuming transaction, Minswap apply-order evidence, an authentic pool transition, a qualifying payout and three confirmations. Live credits are recorded once per payment credential using conditional writes. Both scores are separate from founder-defined launch receipt credits. Demo uses a fixed synthetic $1 per virtual ADA and a separate practice wallet opened from the inviter’s link in the same browser. Demo credits stay on that origin.
 
 ## Fee collection
 

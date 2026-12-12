@@ -2,7 +2,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
-import { FEE_TREASURY, SETTLEMENT_MIN, summarizePoints, type FeeAccount } from "@/lib/alpha";
+import { demoCode, demoCreditKey } from "@/lib/referral";
+import { CopyValue } from "./token-board";
+import { FEE_TREASURY, REFERRAL_POINTS, SETTLEMENT_MIN, summarizePoints, type FeeAccount } from "@/lib/alpha";
 import { displayUnits } from "@/lib/swap";
 import { walletMessage, type WalletSession } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
@@ -21,7 +23,21 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
   const account=active?result.data:null;
   const summary=app.demo?summarizePoints(app.demo.swapFills??[],Date.now(),true):account?.points;
   const ada=app.demo?"Demo ADA":"tADA";
-  const pending=account?.pendingOrders||account?.paymentHash;
+  const pending=account?.pendingOrders||account?.paymentHash||account?.referrals.pending||summary?.unpriced;
+  const code=app.demo?demoCode(app.demo.startedAt):account?.referralCode;
+  const [origin,setOrigin]=useState("");
+  const [practicePoints,setPracticePoints]=useState(0);
+  useEffect(()=>{
+    setOrigin(location.origin);
+    if(!code || !app.demo) return;
+    const key=demoCreditKey(code);
+    const read=()=>setPracticePoints(localStorage.getItem(key)==="1"?REFERRAL_POINTS:0);
+    read(); window.addEventListener("storage",read);
+    return ()=>window.removeEventListener("storage",read);
+  },[code,!!app.demo]);
+  const link=origin && code ? origin+"/trade?"+(app.demo?"demo=1&practice=":"ref=")+code : "";
+  const nexum=app.demo?practicePoints:account?.referrals.points;
+  const qualified=app.demo?practicePoints/REFERRAL_POINTS:account?.referrals.qualified;
   useEffect(()=>{
     if(!active||!pending) return;
     const timer=setInterval(()=>{if(!document.hidden)refresh(v=>v+1);},25000);
@@ -35,20 +51,35 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
   }
   const due=BigInt(account?.owed??0);
   const progress=summary?.next?Math.min(100,Number(BigInt(summary.today.volume)*100n/BigInt(summary.next))):summary?100:0;
-  return <section className="panel stack" aria-label="NEXUM swap points">
-    <div className="row between wrap"><div><small>{app.demo?"Simulation":"Cardano Preprod"}</small><h2>NEXUM Points</h2></div>
+  return <><section className="panel stack" aria-label="NEXUM Points">
+    <div><small>{app.demo?"Simulation":"Preprod referral campaign"}</small><h2>NEXUM Points</h2></div>
+    <div className="stat-cards">
+      <div className="panel stack tight"><small>Lifetime referral points</small><strong>{nexum??"—"}</strong></div>
+      <div className="panel stack tight"><small>Qualified wallets</small><strong>{qualified??"—"}</strong></div>
+      <div className="panel stack tight"><small>Awaiting first purchase</small><strong>{app.demo?0:account?.referrals.pending??"—"}</strong></div>
+    </div>
+    <p>Invite a new wallet to NEXUM. Earn {REFERRAL_POINTS} NEXUM Point when its first referred purchase fills. This balance tracks participation for NEXUM’s own future TGE.</p>
+    {link?<div className="stack tight"><label className="field">Your {app.demo?"practice":"referral"} link<input value={link} readOnly onFocus={e=>e.currentTarget.select()}/></label>
+      <div className="row wrap"><CopyValue value={link} label="Copy referral link"/>{app.demo&&<a href={link} target="_blank" rel="noopener" className="text-link">Try as a referred friend ↗</a>}</div></div>
+      :!app.demo&&!app.wallet&&<button className="button primary" onClick={onConnect}>Connect for your referral link</button>}
+    <small>{app.demo?"Practice with a separate virtual wallet in a new tab of this browser.":"An invite attaches at the new wallet’s first signed order. Each payment credential can qualify once. Preprod records test participation."}</small>
+  </section>
+  <section className="panel stack" aria-label="Alpha Points">
+    <div className="row between wrap"><div><small>{app.demo?"Simulation":"Cardano Preprod"}</small><h2>Alpha Points</h2></div>
       {active&&<button className="button secondary" disabled={busy} onClick={()=>refresh(v=>v+1)}><RefreshCw size={15}/> Refresh</button>}</div>
     <div className="stat-cards">
-      <div className="panel stack tight"><small>15-day points</small><strong>{summary?.total??"—"}</strong></div>
-      <div className="panel stack tight"><small>Points today · UTC</small><strong>{summary?.today.points??"—"} / 10</strong></div>
-      <div className="panel stack tight"><small>Net eligible volume today</small><strong>{summary?displayUnits(summary.today.volume)+" "+ada:"—"}</strong></div>
+      <div className="panel stack tight"><small>15-day Alpha balance</small><strong>{summary?.total??"—"}</strong></div>
+      <div className="panel stack tight"><small>Alpha today · UTC</small><strong>{summary?.today.points??"—"}</strong></div>
+      <div className="panel stack tight"><small>Purchase volume today · USD equivalent</small><strong>{summary?"$"+displayUnits(summary.today.volume):"—"}</strong></div>
       <div className="panel stack tight"><small>Expire at midnight UTC</small><strong>{summary?.expiring??"—"}</strong></div>
     </div>
-    {summary&&<div className="stack tight"><small>{summary.next?"Next point at "+displayUnits(summary.next)+" "+ada+" in net purchases today":"Daily cap reached"}</small>
+    {summary&&<div className="stack tight"><small>Next point at ${displayUnits(summary.next)} in purchases today</small>
       <progress aria-label="Progress toward next point" max="100" value={progress} style={{width:"100%",accentColor:"var(--accent)"}}/></div>}
-    <p>Buy {app.demo?"ARC with Demo ADA":"Preprod MIN with tADA"} through NEXUM. The first point takes 2 {ada} in daily buys after deducting same-day sales of the eligible asset. Each doubling adds one point, up to 10 per UTC day. Points expire after 15 UTC days. They have no cash value.</p>
-    {!!summary?.days.some(day=>day.buys>0)&&<details><summary>Daily activity</summary><div className="table-scroll"><table><thead><tr><th>UTC date</th><th>Buys</th><th>Net volume</th><th>Points</th></tr></thead><tbody>
-      {summary.days.filter(d=>d.buys||d.sold!=="0").map(d=><tr key={d.day}><td>{new Date(d.day).toISOString().slice(0,10)}</td><td>{d.buys}</td><td>{displayUnits(d.volume)} {ada}</td><td>{d.points}</td></tr>)}</tbody></table></div></details>}
+    <p>Projects can use Alpha Points for future token sales and airdrops. Confirmed purchases earn 1 point at $2 per UTC day, then one more for every doubling. Daily points have no cap and stay in your balance for 15 UTC days.</p>
+    <small>{app.demo?"Demo uses a fixed $1 reference per virtual ADA.":"Preprod uses the last completed hourly ADA/USD close from Coinbase at execution. This test volume is a USD equivalent."}</small>
+    {!!summary?.unpriced&&<small role="status">{summary.unpriced} confirmed purchase(s) awaiting a reference price.</small>}
+    {!!summary?.days.some(day=>day.buys>0)&&<details><summary>Daily activity</summary><div className="table-scroll"><table><thead><tr><th>UTC date</th><th>Buys</th><th>USD equivalent</th><th>Alpha Points</th></tr></thead><tbody>
+      {summary.days.filter(d=>d.buys).map(d=><tr key={d.day}><td>{new Date(d.day).toISOString().slice(0,10)}</td><td>{d.buys}</td><td>${displayUnits(d.volume)}</td><td>{d.points}</td></tr>)}</tbody></table></div></details>}
     <section className="soft-panel stack"><h3>Swap fee statement</h3>
       <div className="row between wrap"><span>{app.demo?"Virtual fees paid":"Accrued platform fees"}</span>
         <strong>{app.demo?displayUnits(app.demo.simulatedFees??"0")+" "+ada:account?displayUnits(due)+" "+ada:"—"}</strong></div>
@@ -76,5 +107,5 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
         await api("exchange/fee-pay",{receipt:review.invoice.receipt,witnesses});setReview(null);
       })}>{busy?"Waiting for wallet…":"Sign fee payment"}</button></div>
     </Modal>}
-  </section>;
+  </section></>;
 }

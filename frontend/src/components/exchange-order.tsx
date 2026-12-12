@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, Clock3 } from "lucide-react";
 import { DEMO_NETWORK_FEE, simulateOrder } from "@/lib/demo-exchange";
+import { liveInviter, creditDemoPurchase } from "@/lib/referral";
 import { adaSide, feeFor } from "@/lib/alpha";
 import { displayUnits, type Swap, type SwapReview } from "@/lib/swap";
 import { shortId, type PreparedTransaction, type TransactionObservation } from "@/lib/domain";
@@ -88,7 +89,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
         setReview({id:"demo",hash:"",title:"Simulated swap",fee:String(DEMO_NETWORK_FEE),cbor:"",outputs:[],expiresAt:Date.now()+180000,swap:{...swap,expected,expiry:0,feeVersion:1}});
       } else {
         const active=app.wallet!;
-        const next=await api<PreparedTransaction>("exchange/review",{action:"swap",feeVersion:1,wallet:await walletInput(active),swap});
+        const next=await api<PreparedTransaction>("exchange/review",{action:"swap",feeVersion:1,inviter:liveInviter(),wallet:await walletInput(active),swap});
         await active.validate();
         if(next.swap?.feeVersion!==1 || next.swap.asset!==swap.asset || next.swap.minimum!==swap.minimum || next.swap.amount!==swap.amount || next.swap.from!==swap.from)throw new Error("The quote changed. Refresh and review again.");
         setAccount(active);setReview(next);
@@ -112,7 +113,9 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       if(app.demo){
         if(review.id!=="demo")throw new Error("Mode changed. Refresh the quote.");
         const next=simulateOrder(app.demo,swap,Date.now());
-        app.setDemo(next);setRecord({...base,receipt:"",ended:Date.now()});setReview(null);
+        app.setDemo(next);
+        if(swap.from==="tADA") creditDemoPurchase();
+        setRecord({...base,receipt:"",ended:Date.now()});setReview(null);
         setStatus({hash:"",status:"confirmed",execution:{state:"filled",received:swap.expected}});
         return;
       }

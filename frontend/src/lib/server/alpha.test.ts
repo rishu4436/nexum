@@ -7,13 +7,13 @@ import type { Chain } from "./chain";
 import { bech32 } from "@scure/base";
 import { adaSide, DAY_MS, feeFor, FEE_TREASURY, pointsFor, summarizePoints, type SwapFill } from "../alpha";
 import { MIN } from "../swap";
-import { applyFill, balanceOf, emptyLedger, publicAccount, reconcile, updateLedger } from "./alpha-ledger";
+import { bindInviter, referralCode, updateInviter, rewardsAccount, applyFill, balanceOf, emptyLedger, publicAccount, reconcile, updateLedger } from "./alpha-ledger";
 import { reservePayment } from "./fee-payment";
 vi.mock("server-only",()=>({}));
 vi.stubEnv("NEXUM_DATA_DIR",mkdtempSync(join(tmpdir(),"nexum-alpha-")));
 const day=20*DAY_MS;
 function fill(order:string,ada:string,time=day,from:SwapFill["from"]="tADA"):SwapFill {
-  return {order,batch:"batch",asset:MIN,ada,time,from};
+  return {order,batch:"batch",asset:MIN,ada,time,from,usdMicrosPerAda:"1000000"};
 }
 describe("platform fees and points",()=>{
   it("uses actual ADA proceeds for sells and integer lovelace in both directions",()=>{
@@ -22,17 +22,58 @@ describe("platform fees and points",()=>{
     expect(feeFor(999n)).toBe(0n);
     expect(bech32.fromWords(bech32.decode(FEE_TREASURY,130).words)[0]&15).toBe(0);
   });
-  it("caps daily tiers, nets same-day sells, isolates assets and expires at UTC midnight",()=>{
-    expect([0n,1999999n,2000000n,4000000n,2n**90n].map(pointsFor)).toEqual([0,0,1,2,10]);
+  it("aggregates gross USD buys, awards uncapped doublings and expires at UTC midnight",()=>{
+    expect([0n,1999999n,2000000n,4000000n,8000000n,32_000000n,128_000000n,2048_000000n,1_000000n*2n**90n].map(pointsFor)).toEqual([0,0,1,2,3,5,7,11,90]);
     const one=fill("a","3500000");
-    const series=[one,one,fill("b","4500000"),fill("sell","4000000",day,"token"),
+    const series=[one,one,{...fill("b","9000000"),asset:"another-market",usdMicrosPerAda:"500000"},fill("sell","4000000",day,"token"),
       fill("edge","2000000",day-14*DAY_MS),fill("expired","10000000",day-15*DAY_MS),
-      {...fill("other","50000000"),asset:"fake"},fill("future","100000000",day+1)];
+      {...fill("unpriced","50000000"),usdMicrosPerAda:undefined},fill("future","100000000",day+1)];
     const totals=summarizePoints(series,day);
-    expect(totals.today).toMatchObject({buys:2,volume:"4000000",points:2});
-    expect(totals.total).toBe(3);expect(totals.expiring).toBe(1);
-    expect(totals.next).toBe("8000000");
+    expect(totals.today).toMatchObject({buys:3,volume:"8000000",points:3,unpriced:1});
+    expect(totals.total).toBe(4);expect(totals.expiring).toBe(1);
+    expect(totals.next).toBe("16000000");
     expect(summarizePoints([fill("sell","4000000",day,"token")],day).total).toBe(0);
+  });
+  it("awards one lifetime referral credit, independent of either wallet’s Alpha balance",async()=>{
+    const address=(key:string)=>serializeAddressObj(pubKeyAddress(key.repeat(28)),0);
+    const buyer=address("ab"), inviter=address("da"), code=referralCode(inviter);
+    const state=emptyLedger();
+    bindInviter(state,referralCode(buyer),referralCode(buyer)); expect(state.inviter).toBeUndefined();
+    bindInviter(state,referralCode(buyer),code);
+    bindInviter(state,referralCode(buyer),"aa".repeat(28)); expect(state.inviter).toBe(code);
+    state.fills.sell=fill("sell","10000000",day,"token");
+    await updateInviter(buyer,state);
+    expect((await updateLedger(inviter,()=>false)).referrals).toBeUndefined();
+    state.fills.buy=fill("buy","64000000");
+    await Promise.all([updateInviter(buyer,state),updateInviter(buyer,state)]);
+    const reward=publicAccount(await updateLedger(inviter,()=>false),day+30*DAY_MS);
+    expect(reward.referrals).toEqual({qualified:1,pending:0,points:1});
+    expect(reward.points.total).toBe(0);
+    expect(publicAccount(state,day).points.total).toBe(6);
+    delete state.inviter;
+    bindInviter(state,referralCode(buyer),code); expect(state.inviter).toBeUndefined();
+  });
+  it("recovers a pending inviter credit and retries missing execution-hour prices on legacy fills",async()=>{
+    const buyer=serializeAddressObj(pubKeyAddress("bc".repeat(28)),0);
+    const inviter=serializeAddressObj(pubKeyAddress("ea".repeat(28)),0);
+    const code=referralCode(inviter);
+    const chain={now:day,name:"preprod"} as Chain;
+    await updateLedger(buyer,state=>{
+      state.inviter=code;state.fills.buy={...fill("buy","16000000"),usdMicrosPerAda:undefined};return true;
+    });
+    await updateLedger(inviter,state=>{state.referrals={[referralCode(buyer)]:{checked:0}};return true;});
+    expect((await rewardsAccount(chain,inviter)).referrals.points).toBe(1);
+    const fetcher=vi.spyOn(globalThis,"fetch");
+    try{
+      fetcher.mockResolvedValueOnce(new Response("unavailable",{status:503}));
+      expect((await rewardsAccount(chain,buyer)).points.unpriced).toBe(1);
+      const hour=day/1000-3600;
+      fetcher.mockResolvedValueOnce(Response.json([[hour+3600,0,0,0,7],[hour,0,0,0,0.5]]));
+      const recovered=await rewardsAccount({...chain,now:day+31000},buyer);
+      expect(recovered.points.today).toMatchObject({volume:"8000000",points:3,unpriced:0});
+      expect((await rewardsAccount(chain,buyer)).points.total).toBe(3);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {fetcher.mockRestore();}
   });
   it("accrues only registered orders once, reserves one exact invoice and preserves a concurrent fill",()=>{
     const ledger=emptyLedger();

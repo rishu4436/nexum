@@ -1,11 +1,12 @@
-import { MIN, type Swap } from "./swap";
+import { type Swap } from "./swap";
 
 // Public Preprod treasury approved for this release. Testnet network id 0.
 export const FEE_TREASURY = "addr_test1qpcerglw7f03jh2788pkz2f6xpn9mdd7zjz3ky5zrx4yehvpt5lwm895l4y74ar9fjeqnnthaflhm9a79yv6zlwxfkwqndzqrt";
 export const SETTLEMENT_MIN = 2_000_000n;
 export const DAY_MS = 86_400_000;
 const FIRST_TIER = 2_000_000n;
-const DAILY_CAP = 10;
+export const MICRO = 1_000_000n;
+export const REFERRAL_POINTS = 1;
 
 export interface SwapFill {
   order: string;
@@ -14,6 +15,7 @@ export interface SwapFill {
   asset: string;
   from: Swap["from"];
   ada: string;
+  usdMicrosPerAda?: string;
 }
 
 export function feeFor(volume: bigint) { return volume / 1000n; }
@@ -22,39 +24,42 @@ export function adaSide(from: Swap["from"], input: string, actualOutput: string)
 }
 export function pointsFor(volume: bigint) {
   let points = 0;
-  for (let tier = FIRST_TIER; volume >= tier && points < DAILY_CAP; tier *= 2n) points++;
+  for (let tier = FIRST_TIER; volume >= tier; tier *= 2n) points++;
   return points;
 }
 export function summarizePoints(fills: SwapFill[], now: number, demo = false) {
   const today = Math.floor(now / DAY_MS);
   const daily = Array.from({length:15}, (_, index) => ({
-    day: today - index, bought: 0n, sold: 0n, buys: 0
+    day: today - index, product: 0n, buys: 0, unpriced: 0
   }));
   const seen = new Set<string>();
   for (const fill of fills) {
     const age = today - Math.floor(fill.time / DAY_MS);
-    if (age < 0 || age >= daily.length || fill.time > now || seen.has(fill.order)) continue;
-    if (fill.asset !== (demo ? "demo-arc" : MIN)) continue;
+    if (age < 0 || age >= daily.length || fill.time > now || seen.has(fill.order) || fill.from !== "tADA") continue;
     seen.add(fill.order);
-    if(fill.from==="tADA"){
-      daily[age].bought += BigInt(fill.ada);
-      daily[age].buys++;
-    }else daily[age].sold += BigInt(fill.ada);
+    const bucket = daily[age];
+    bucket.buys++;
+    // Demo wallets use a fixed synthetic $1 per virtual ADA. Live never takes this fallback.
+    const rate = demo ? MICRO : BigInt(fill.usdMicrosPerAda ?? 0);
+    if (rate > 0n) bucket.product += BigInt(fill.ada) * rate;
+    else bucket.unpriced++;
   }
-  const days = daily.map(({day,bought,sold,buys}) => {
-    const net = bought > sold ? bought-sold : 0n;
-    return {day:day*DAY_MS, volume:String(net), bought:String(bought), sold:String(sold), buys, points:pointsFor(net)};
+  const days = daily.map(({day,product,buys,unpriced}) => {
+    const volume = product / MICRO;
+    return {day:day*DAY_MS, volume:String(volume), buys, unpriced, points:pointsFor(volume)};
   });
-  const points = days[0].points;
   return {
     total: days.reduce((sum, item) => sum + item.points, 0),
     today: days[0], days,
-    next: points < DAILY_CAP ? String(FIRST_TIER * 2n ** BigInt(points)) : null,
-    expiring: days[14].points
+    next: String(FIRST_TIER * 2n ** BigInt(days[0].points)),
+    expiring: days[14].points,
+    unpriced: days.reduce((sum, d) => sum + d.unpriced, 0)
   };
 }
 export interface FeeAccount {
   points: ReturnType<typeof summarizePoints>;
+  referrals: { qualified:number; pending:number; points:number };
+  referralCode?: string;
   owed: string;
   paid: string;
   pendingOrders: number;

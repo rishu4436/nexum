@@ -6,7 +6,7 @@ import { execution } from "./minswap";
 import type { SwapIntent } from "./transactions";
 import type { TransactionObservation } from "../domain";
 
-type Record = SwapIntent & { signed?: string; signedAt?: number };
+type Record = SwapIntent & { inviter?:string; signed?: string; signedAt?: number };
 const local = globalThis as typeof globalThis & { nexumSwapKey?: Buffer };
 function key() {
   const secret = process.env.NEXUM_SWAP_SEAL?.trim();

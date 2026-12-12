@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
 import { z } from "zod";
-import { publicAccount, balanceOf, reconcile, registerOrder } from "@/lib/server/alpha-ledger";
+import { rewardsAccount, balanceOf, reconcile, registerOrder } from "@/lib/server/alpha-ledger";
 import { payInvoice, retryPayment, reviewPayment } from "@/lib/server/fee-payment";
 import { SETTLEMENT_MIN } from "@/lib/alpha";
 import { paymentAddress } from "@/lib/domain";
@@ -31,7 +31,7 @@ export async function GET(request:NextRequest,context:Context) {
     const chain=await getChain();
     if(action==="account"){
       const address=paymentAddress.parse(request.nextUrl.searchParams.get("address"));
-      return json(publicAccount(await reconcile(chain,address),chain.now));
+      return json(await rewardsAccount(chain,address));
     }
     if(action==="markets") return json(await marketPools(chain));
     if(action==="pool") return json(await readPool(chain,unit));
@@ -64,14 +64,15 @@ export async function POST(request:NextRequest,context:Context) {
       const account=await reconcile(await getChain(),input.wallet.address);
       if(balanceOf(account).owed>=SETTLEMENT_MIN)
         throw new HttpError(409,"Settle your accrued swap fees in Rewards before reviewing another order.");
-      return json(await prepareTransaction(input,undefined,seal));
+      const {inviter}=z.object({inviter:z.string().regex(/^[0-9a-f]{56}$/).optional()}).parse(body);
+      return json(await prepareTransaction(input,undefined,order=>seal({...order,inviter})));
     }
     const {receipt,witnesses}=z.object({receipt:z.string().min(40).max(150000),witnesses:z.string().regex(/^(?:[a-f0-9]{2})+$/).max(24000).optional()}).parse(body);
     const order=unseal(receipt);
     if(action==="authorize" && !order.signed && witnesses) {
       if(order.expires<=Date.now()) throw new HttpError(409,"Quote expired. Please review a fresh quote.");
       const signed=await validateWitnesses(order,witnesses).catch(()=>{throw new HttpError(400,"The wallet signature did not match this review.");});
-      await registerOrder(order);
+      await registerOrder(order,order.inviter);
       return json({receipt:seal({...order,signed,signedAt:Date.now()}),hash:order.hash});
     }
     if(!order.signed) throw new HttpError(400,"A signed order is required.");
