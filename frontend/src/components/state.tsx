@@ -85,6 +85,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
+    if (isolatedEmbed) return;
     if (host.mode === "live") { liveInviter(); return; }
     const DEMO_KEY=demoProfileKey();
     try {
@@ -97,7 +98,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
         if (typeof parsed.startedAt === "number" && /^\d+$/.test(parsed.balance) && Array.isArray(parsed.positions) && parsed.extra && parsed.tokens) setDemoState(parsed);
       }
     } catch { localStorage.removeItem(DEMO_KEY); } finally { setDemoLoaded(true); }
-  }, [host.mode]);
+  }, [host.mode,isolatedEmbed]);
 
   useEffect(() => {
     if (isolatedEmbed || host.mode !== "both") return;

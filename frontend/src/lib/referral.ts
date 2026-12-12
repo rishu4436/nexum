@@ -11,10 +11,13 @@ export function liveInviter() {
 }
 
 export function demoProfileKey() {
-  const invite=new URLSearchParams(location.search).get("practice");
-  if(invite && demoInvite.test(invite)) sessionStorage.setItem("nexum.demo.practice",invite);
-  const profile=sessionStorage.getItem("nexum.demo.practice");
-  return profile && demoInvite.test(profile) ? "nexum.demo.guest."+profile : "nexum.demo.v1";
+  try {
+    const invite=new URLSearchParams(location.search).get("practice");
+    if(invite && demoInvite.test(invite)) sessionStorage.setItem("nexum.demo.practice",invite);
+    const profile=sessionStorage.getItem("nexum.demo.practice");
+    if(profile && demoInvite.test(profile)) return "nexum.demo.guest."+profile;
+  } catch { /* Embedded previews can have storage disabled. */ }
+  return "nexum.demo.v1";
 }
 
 export const demoCode = (startedAt:number) => "demo-"+startedAt.toString(36);
