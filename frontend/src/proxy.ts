@@ -1,10 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { campaignId,designSchema } from "@/lib/distribution";
-import { launchId } from "@/lib/domain";
+import { campaignId,designSchema } from "./lib/distribution";
+import { HttpError, readInput } from "./lib/server/request-body";
+import { launchId } from "./lib/domain";
 
 // Only the read-only preview may be framed. Wallet and Studio routes remain first-party.
 export async function proxy(request:NextRequest){
   const response=NextResponse.next();
+  if(request.nextUrl.pathname.startsWith("/api/transactions/review")){
+    if(request.method!=="POST" || process.env.NEXUM_HOST_MODE!=="live" || !process.env.NEXUM_LIVE_API_ORIGIN) return response;
+    // The persistent sale API can be deployed independently of the hosted exchange.
+    try{
+      const body=await readInput(request.clone());
+      if(body && typeof body==="object" && "action" in body && body.action==="swap"){
+        return NextResponse.json({error:"Review swaps in Trade to see the current platform fee."},{status:409});
+      }
+      return response;
+    }catch(error){
+      return NextResponse.json({error:error instanceof HttpError?error.message:"Invalid review request."},
+        {status:error instanceof HttpError?error.status:400});
+    }
+  }
   const id=request.nextUrl.pathname.split("/")[2], backend=process.env.NEXUM_LIVE_API_ORIGIN;
   if(!launchId.safeParse(id).success||!backend||process.env.NEXUM_HOST_MODE!=="live")return response;
   const channel=campaignId(request.nextUrl.searchParams.get("campaign")??"");
@@ -23,4 +38,4 @@ export async function proxy(request:NextRequest){
   }catch{ /* Keep the static allowlist when the project cannot be checked. */ }
   return response;
 }
-export const config={matcher:"/embed/:path*"};
+export const config={matcher:["/embed/:path*","/api/transactions/review/:path*"]};

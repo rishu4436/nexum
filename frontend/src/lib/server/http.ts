@@ -5,11 +5,8 @@ import { ZodError } from "zod";
 
 import { readSession } from "./db";
 
-export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
-  }
-}
+import { HttpError } from "./request-body";
+export { HttpError, readInput } from "./request-body";
 
 export function originFor(request: NextRequest) {
   return process.env.NEXUM_APP_ORIGIN?.trim() ? new URL(process.env.NEXUM_APP_ORIGIN).origin : request.nextUrl.origin;
@@ -23,30 +20,6 @@ export function requireSession(request: NextRequest) {
   const session = readSession(request.cookies.get("nexum-session")?.value);
   if (!session) throw new HttpError(401, "Verify wallet ownership in Studio first");
   return session;
-}
-
-export async function readInput(request: NextRequest) {
-  const limit = 512_000;
-  if (Number(request.headers.get("content-length")) > limit) throw new HttpError(413, "Request is too large");
-  const reader = request.body?.getReader();
-  if (!reader) throw new HttpError(400, "A JSON request is required");
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    length += value.length;
-    if (length > limit) {
-      await reader.cancel();
-      throw new HttpError(413, "Request is too large");
-    }
-    chunks.push(value);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-  } catch {
-    throw new HttpError(400, "Invalid JSON request");
-  }
 }
 
 const buckets = new Map<string, { count: number; expires: number }>();

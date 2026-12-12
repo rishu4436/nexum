@@ -11,11 +11,9 @@ import { transactionInput, validateWitnesses } from "./transactions";
 
 type Invoice = {kind:"platform-fee-v1"; owner:string; cbor:string; hash:string; amount:string;
   end:number; inputs:Payment["inputs"]; evidence:{requiredKeys:string[]}};
-const treasuryKey=deserializeAddress(FEE_TREASURY).pubKeyHash;
 export async function reviewPayment(chain:Chain, input:unknown) {
   const wallet=transactionInput.shape.wallet.parse(input);
   if(chain.name!=="preprod"||wallet.network!=="preprod") throw new HttpError(400,"Choose Cardano Preprod.");
-  if(deserializeAddress(wallet.address).pubKeyHash===treasuryKey) throw new HttpError(409,"Use a separate trading wallet.");
   const state=await reconcile(chain,wallet.address);
   if(state.payment) throw new HttpError(409,"A payment is already awaiting confirmation.");
   const amount=balanceOf(state).owed;
@@ -24,13 +22,14 @@ export async function reviewPayment(chain:Chain, input:unknown) {
   return buildPayment(chain,payer,wallet.address,amount);
 }
 export async function buildPayment(chain:Chain,payer:Pick<Awaited<ReturnType<typeof verifiedWallet>>,"wallet"|"key">,owner:string,amount:bigint){
-  if(chain.name!=="preprod" || amount<SETTLEMENT_MIN || deserializeAddress(owner).pubKeyHash===treasuryKey) throw new HttpError(409,"Invalid Preprod fee payment.");
+  if(chain.name!=="preprod" || amount<SETTLEMENT_MIN) throw new HttpError(409,"Invalid Preprod fee payment.");
   const builder=new TxBuilder({network:chain.network,provider:chain.provider});
   const tx=await builder.build([guard.pubKey({address:owner}),output({address:FEE_TREASURY,value:{lovelace:amount}}),
     validity({until:chain.now+240000})],{payer:payer.wallet});
   const decoded=await builder.fromCbor(tx.tx,{knownUtxos:tx.inputs});
-  if(resolveTxHash(tx.tx)!==tx.txHash || decoded.outputs.filter(o=>o.address===FEE_TREASURY).length!==1 ||
-    decoded.outputs.some(o=>o.address===FEE_TREASURY?o.value.lovelace!==amount:o.address!==owner)) {
+  const paidIndex=decoded.outputs.findIndex(o=>o.address===FEE_TREASURY && o.value.lovelace===amount && Object.keys(o.value).length===1);
+  if(resolveTxHash(tx.tx)!==tx.txHash || paidIndex<0 ||
+    decoded.outputs.some((o,index)=>index!==paidIndex && o.address!==owner)) {
     throw new HttpError(409,"The payment outputs did not match the invoice.");
   }
   const body=Transaction.fromCbor(TxCBOR(tx.tx)).body();

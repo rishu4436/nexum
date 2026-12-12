@@ -1,3 +1,4 @@
+import { deserializeAddress } from "@meshsdk/core";
 import { Transaction, TxCBOR } from "@meshsdk/core-cst";
 import { expect, it, vi } from "vitest";
 import { deserializeDatum, pubKeyAddress, serializeAddressObj, TxBuilder, type TxWallet } from "@meshsdk/core";
@@ -40,6 +41,13 @@ it.skipIf(process.env.NEXUM_CHECK_POOL !== "1")("checks Demeter liquidity, both 
   const outputs=Transaction.fromCbor(TxCBOR(feeReview.cbor)).body().outputs().map(output=>output.toCore());
   expect(outputs.find(output=>output.address===FEE_TREASURY)?.value.coins).toBe(2_000_123n);
   expect(feeReview.amount).toBe("2000123");
+  const treasuryWallet:TxWallet={...wallet,getChangeAddress:async()=>FEE_TREASURY,getUtxos:async()=>[{
+    input:{txHash:"dd".repeat(32),outputIndex:0},output:{address:FEE_TREASURY,amount:[{unit:"lovelace",quantity:"25000000"}]}
+  }]};
+  const selfPayment=await buildPayment(chain,{wallet:treasuryWallet,key:deserializeAddress(FEE_TREASURY).pubKeyHash},FEE_TREASURY,2000123n);
+  const selfOutputs=Transaction.fromCbor(TxCBOR(selfPayment.cbor)).body().outputs().map(o=>o.toCore());
+  expect(selfOutputs.filter(o=>o.address===FEE_TREASURY)).toHaveLength(2);
+  expect(selfOutputs.some(o=>o.value.coins===2000123n)).toBe(true);
   const fill = await execution(chain, "a2f378982534e54b1249d4fc42034f77ed2a2cb29a0be30573700449c5cd73f2", 3,
     "addr_test1xz7n46v3kk40ejh7tjnswk9ax65m97rj74lk6wsllg8twam60fa857n60fa857n60fa857n60fa857n60fa857n60faqgmrem2",
     { feeVersion:1, asset: MIN, from: "token", amount: "50000000", minimum: "571978", expected: "586645", pool: "", expiry: 0, slippage: 0 });
