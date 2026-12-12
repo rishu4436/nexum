@@ -19,30 +19,30 @@ The vesting validator’s script hash is `22de5b9b3db7c2e9f7cef943d5c8a6e6671931
 
 ## Trading fees and rewards
 
-Live Preprod swaps accrue a 0.1% platform fee on verified fills. Open **Rewards** to review fees and settle from 2 tADA. NEXUM Points track lifetime qualified referrals for the platform TGE. Alpha Points track 15 UTC days of verified token purchases for future project sales and airdrops. The first $2 of daily USD-equivalent volume earns one Alpha Point, and each doubling earns one more. Demo has its own virtual wallets, fees and practice balances. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
+Swaps on the public networks accrue a 0.1% platform fee on verified fills. Open **Rewards** to review fees and settle from 2 ADA on Mainnet or 2 test ADA on Preprod. NEXUM Points track lifetime qualified referrals for the platform TGE. Alpha Points track 15 UTC days of verified token purchases for future project sales and airdrops. The first $2 of daily USD-equivalent volume earns one Alpha Point, and each doubling earns one more. The local simulator uses virtual wallets, fees and practice balances. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
 
 ## Wallet and creator tools
 
-Live uses Cardano Preprod. Open **Connect wallet** and choose Google through NuFi or a detected CIP-30 wallet such as Eternl or Lace. Open the connected wallet to see tokens, activity, protected positions and the receive QR. Previously connected addresses are view-only in this tab. Switch wallets to change the signer. Disconnect clears the list. Demo has a separate virtual wallet and never asks for a signature.
+The public Demo uses Cardano Preprod for wallet testing and the launch workspace. Live uses Cardano Mainnet for markets and supported swaps. Open **Connect wallet** and choose Google through NuFi or a detected CIP-30 wallet such as Eternl or Lace. On Preprod, open the connected wallet to see tokens, activity, protected positions and the receive QR. Previously connected addresses are view-only in this tab. Switch wallets to change the signer. Disconnect clears the list. The local simulator also supports a virtual wallet.
 
 1. In **Studio → Campaigns**, select a published project and create a channel. Direct traffic also works without a campaign.
 2. In **Distribution**, choose a banner, accent, widget theme and number of lots. Preview a Magic Link or an inline, popup or floating widget. Publish before copying the snippet or downloading the QR. A Magic Link opens a specific checkout. It contains no sign-in credential and grants no wallet access.
-3. For Live embeds, save the exact HTTPS origin of your website. The public Live frontend reads its framing permission from the configured API. Local installations can use `NEXUM_EMBED_ORIGINS`. Only the preview is frameable. Both checkout and Passport open on NEXUM. Regenerate the snippet when changing button settings or default lots.
+3. For hosted Preprod embeds, save the exact HTTPS origin of your website. The public Preprod frontend reads its framing permission from the configured API. Local installations can use `NEXUM_EMBED_ORIGINS`. Only the preview is frameable. Both checkout and Passport open on NEXUM. Regenerate the snippet when changing button settings or default lots.
 4. **Analytics** counts a visit once per tab, launch and campaign. Browser-reported visits and quote requests are estimates. Receipt counts, unique buyers and gross principal come from confirmed NEXUM contributions. Principal includes escrow and can later be refunded. It is not treasury income.
 
-On the Demo host, use a sample launch. A shared Demo URL carries the simulation, sale, campaign, lot count and accent. Uploaded Demo banners, campaign names and activity stay in browser storage. Reset Demo clears them. Demo previews may be embedded on HTTPS sites.
+In the local simulator, use a sample launch. A shared Demo URL carries the simulation, sale, campaign, lot count and accent. Uploaded Demo banners, campaign names and activity stay in browser storage. Reset Demo clears them. Demo previews may be embedded on HTTPS sites.
 
 ## Token artwork
 
-Live looks up the complete Preprod asset ID in the [Cardano token registry](https://preprod.tokens.cardano.org/) and then checks Cardano metadata through Demeter. The app normalizes supported images to WebP. A generic symbol means no usable image was retrieved. A logo alone never proves asset identity. Check the policy ID and asset name before signing.
+The Preprod workspace looks up the complete asset ID in the [Cardano token registry](https://preprod.tokens.cardano.org/) and then checks Cardano metadata through Demeter. The app normalizes supported images to WebP. A generic symbol means no usable image was retrieved. A logo alone never proves asset identity. Check the policy ID and asset name before signing.
 
-Studio accepts PNG, JPEG or WebP up to 2 MB. Saving a Live draft requires a verified founder wallet. The app stores a content reference in the project description and serves the logo publicly. This does not register artwork on chain or in external registries. Local images live under `.nexum/logos` or the configured data directory. Live uses a private Vercel Blob store with server-only `BLOB_READ_WRITE_TOKEN`. Demo keeps image drafts in the current tab.
+Studio accepts PNG, JPEG or WebP up to 2 MB. Saving a Preprod draft requires a verified founder wallet. The app stores a content reference in the project description and serves the logo publicly. This does not register artwork on chain or in external registries. Local images live under `.nexum/logos` or the configured data directory. Hosted artwork uses a private Vercel Blob store with server-only `BLOB_READ_WRITE_TOKEN`. The local simulator keeps image drafts in the current tab.
 
 Bundled marks come from [Cardano via Cryptocurrency Icons](https://github.com/spothq/cryptocurrency-icons/blob/master/128/color/ada.png) and [Minswap](https://minswap.org/icons/apple-touch-icon.png). The MIN mark applies only to the configured Preprod asset ID.
 
 ## Run NEXUM
 
-From Linux or Ubuntu under WSL, copy `frontend/.env.example` to `frontend/.env.local` and run:
+From Linux or Ubuntu under WSL, copy `frontend/.env.example` to `frontend/.env.local`, keep `CARDANO_NETWORK=preprod` and `CARDANO_PROVIDER=demeter`, and set `DEMETER_API_KEY` to your own Demeter Preprod port key. Start the frontend with one command.
 
 ```sh
 just frontend
@@ -146,11 +146,11 @@ To target a different network, edit that one line to `preview`, `preprod`, or `m
 
 ### Token discovery and Preprod exchange
 
-Explore shows a sample of recent authenticated Minswap V2 pools. Its price is ADA per raw token unit except MIN, which uses six decimals. The expanded chart groups reserve snapshots and skips intervals without observations. The change figure covers the displayed sample. Founder links are self-declared. Always compare the full asset ID.
+Explore shows a sample of recent authenticated Minswap V2 pools. Its price is ADA per raw token unit except MIN, which uses six decimals. The expanded chart groups verified exact-input fills and skips intervals without observations. The change figure covers the displayed sample. Founder links are self-declared. Always compare the full asset ID.
 
-Trade uses a direct tADA pair and requires the user to review the transaction in a Preprod wallet. A confirmed placement and an executed payout are separate events. Portfolio reopens signed orders on the same browser. Do not clear storage while tracking. A provider timeout is inconclusive. Only the same sealed order can be retried before its ledger expiry. Demo uses virtual balances only.
+Trade uses a direct tADA pair and requires the user to review the transaction in a Preprod wallet. A confirmed placement and an executed payout are separate events. Portfolio reopens signed orders on the same browser. Do not clear storage while tracking. A provider timeout is inconclusive. Only the same sealed order can be retried before its ledger expiry. The local simulator uses virtual balances.
 
-The hosted exchange uses dedicated same-origin `/exchange/*` routes. Set `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=demeter`, server-only `DEMETER_API_KEY`, and a stable, independent 32-byte random hex `NEXUM_SWAP_SEAL` on Live. Preserve this secret across deployments or existing encrypted browser receipts will be unreadable. Do not share credentials with the Demo deployment. The protected launch routes retain their existing API process and durable database.
+The hosted exchange uses dedicated same-origin `/exchange/*` routes. Set `CARDANO_NETWORK=preprod`, `CARDANO_PROVIDER=demeter`, server-only `DEMETER_API_KEY`, and a stable, independent 32-byte random hex `NEXUM_SWAP_SEAL` on the Preprod deployment. Preserve this secret across deployments or existing encrypted browser receipts will be unreadable. Give Mainnet independent credentials and recovery settings. The protected launch routes retain their existing API process and durable database.
 
 ### Public markets and charts
 
