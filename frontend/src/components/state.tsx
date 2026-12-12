@@ -37,7 +37,7 @@ export function useData<T>(path: string | null, revision = 0, retention?: "refre
   return { data: current ? current.data : previous, error: current?.error ?? "", loading: Boolean(path && !current) };
 }
 
-interface Health { network: ChainName; providerConfigured: boolean; nufiEnabled?: boolean }
+interface Health { readOnly?:boolean; treasury?:string|null; network: ChainName; providerConfigured: boolean; nufiEnabled?: boolean }
 interface LaunchCatalog { launches: Launch[]; availability: string; network: ChainName }
 
 interface AppState {
@@ -81,7 +81,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
   const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || liveTab ? null : storedDemo;
   const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : host.mode === "live" && !host.readOnly ? "exchange/health" : "health");
-  const catalog = useData<LaunchCatalog>(demo || isolatedEmbed ? null : "launches", revision, "refresh-and-error");
+  const catalog = useData<LaunchCatalog>(demo || isolatedEmbed || host.mainnet ? null : "launches", revision, "refresh-and-error");
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
@@ -136,14 +136,14 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     activeWallet.current = null;
     setWallet(null);
     localStorage.removeItem(WALLET_KEY);
-    if (!host.readOnly) {
+    if (!host.readOnly && !host.mainnet) {
       try { await api("auth/disconnect", {}); } catch { /* Local wallet access is released either way. */ }
     }
     if (previous?.id === SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     refresh();
   }, [refresh, host.readOnly]);
 
-  const network = health?.network ?? catalog.data?.network ?? "preprod";
+  const network = health?.network ?? catalog.data?.network ?? (host.mainnet?"mainnet":"preprod");
   const ready = Boolean(health);
   const nufiEnabled = Boolean(health?.nufiEnabled);
   const bindWallet = useCallback(async (id: string, restore: boolean, signal?: AbortSignal) => {
@@ -155,7 +155,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     if (ticket !== generation.current) return;
     const previous = activeWallet.current;
     if (previous && (previous.address !== next.address || previous.id !== next.id || previous.network !== network)) {
-      if (!host.readOnly) await api("auth/disconnect", {});
+      if (!host.readOnly && !host.mainnet) await api("auth/disconnect", {});
       if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     }
     signal?.throwIfAborted();

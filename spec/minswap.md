@@ -1,6 +1,6 @@
-# Minswap V2 on Preprod
+# Minswap V2 exchange
 
-The Live trade screen supports direct exact-input routes between test ADA and native assets, defaulting to the Preprod MIN asset in the [Minswap SDK](https://github.com/minswap/sdk). No mainnet, bridges, Demo or Yaci orders. This is a third-party exchange order, independent of the launch validators and escrow guarantees.
+The Preprod Demo supports direct exact-input routes between test ADA and native assets, defaulting to the Preprod MIN asset in the [Minswap SDK](https://github.com/minswap/sdk). The local simulator and Yaci do not place public exchange orders. This is a third-party exchange order, independent of the launch validators and escrow guarantees.
 
 - Read the Preprod pool script output holding one MSP authentication token, the LP asset derived from both units using SHA3-256 and the matching ADA/token datum. Require positive backed reserves, static fees and a unique pool. Compute the integer output as floor(input × (10000 − directional fee) × reserveOut / (reserveIn × 10000 + input × (10000 − directional fee))). Round the minimum up after slippage. Check the quote again at review.
 - Use the Minswap SDK 0.5.0 OrderV2 exact-in representation, kill on failed minimum, sender signature canceller and sender payment address for both outcomes. The order pays input plus 2 tADA batcher fee and 2 tADA deposit. The network fee is additional. Set a 20 minute order expiry with a maximum 0.5 tADA cancellation tip. Expiry permits cancellation and cannot guarantee a refund time. Bound the placement transaction separately.
@@ -10,10 +10,18 @@ Custom tokens use raw integer units. The selector takes a policy ID followed by 
 
 ## Hosted exchange
 
-The exchange uses the verified wallet, output inspection and witness validation shared with the local application. On stateless hosts, the server authenticates and encrypts the review, then seals the signed bytes before submission. The originating browser must durably store the opaque recovery record before sending. It can resubmit only those exact bytes within their original ledger window. Read the original placement output and its spend from Preprod to reconstruct status after reload. A missing index stays uncertain. The encrypted record is local to this browser and does not grant access to any other wallet action. Demo never creates or submits a real order.
+The exchange uses the verified wallet, output inspection and witness validation shared with the local application. On stateless hosts, the server authenticates and encrypts the review, then seals the signed bytes before submission. The originating browser must durably store the opaque recovery record before sending. It can resubmit only those exact bytes within their original ledger window. Read the original placement output and its spend from Preprod to reconstruct status after reload. A missing index stays uncertain. The encrypted record is local to this browser and does not grant access to any other wallet action. The local simulator never submits an order. The public Preprod Demo supports wallet-signed orders.
 
 ## Platform fees and eligible fills
 
 Orders accepting fee version 1 require the owner's payment-key signature. A version 1 fill also requires the apply-order spending redeemer on the exact original output. Once the execution block has at least three confirmations, record the fill timestamp and the amount of ADA paid or received, excluding the deposit. The fee is that amount in lovelace divided by 1,000 with integer truncation. Returned orders, uncertain outcomes and legacy orders do not generate a liability. The Minswap minimum output is preserved.
 
 The fee is paid through a separate transaction from the same wallet. A balance of at least 2 tADA must be settled before another swap review. Require the exact amount to the pinned Preprod treasury, the wallet's change, the fee shown at review and a finite validity bound. Persist the signed payment under a compare-and-swap reservation before submission. Attribute payment once by transaction hash after confirmation. A temporary 404 cannot clear an in-flight payment. See the [calculation, expiry and attribution rules](../docs/SWAP-FEES-AND-POINTS.md).
+
+## Mainnet direct swaps
+
+Live uses the Minswap V2 Mainnet order validator, authentication token and LP policy published in the [Minswap deployment manifest](https://github.com/minswap/minswap-dex-v2).
+Match the selected pool ID to the LP unit derived from the ADA/native-token pair before offering a swap. The quote comes from an authenticated unspent pool on Demeter. CoinGecko supplies market data.
+Before building or submitting, verify the provider reports Mainnet genesis magic 764824073 and a current tip. Bind the CIP-30 network ID, payment address and signed order receipt to Mainnet.
+The existing exact-input minimum, expiry, escrowed batcher fee, returnable deposit, signed-order recovery and fill verification apply. Fees accrue only on verified fills.
+Store exchange history and fee ledgers by network. Require a Mainnet payment address for fee settlement. The published launch contracts and creator API remain on Preprod.

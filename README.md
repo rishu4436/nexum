@@ -144,7 +144,7 @@ The hosted exchange uses dedicated same-origin `/exchange/*` routes. Set `CARDAN
 The [Live market directory](https://nexumoncardona.vercel.app/) runs with
 `NEXUM_PUBLIC_NETWORK=mainnet`. It reads Cardano pool OHLCV from GeckoTerminal, or CoinGecko Onchain Pro when
 `COINGECKO_PRO_API_KEY` is set server-side. Prices and volume are USD for the selected pool.
-Mainnet signing is disabled. The [Preprod Demo](https://nexumoncardona-demo.vercel.app/trade)
+Live supports direct Minswap V2 Mainnet ADA pairs. Set server-only `DEMETER_MAINNET_API_KEY` and the public `NEXUM_MAINNET_FEE_ADDRESS` on the Live project to enable reviews. Set `NEXUM_NUFI_MAINNET=true` for the production NuFi Google wallet. Without the swap configuration, market discovery remains available. The [Preprod Demo](https://nexumoncardona-demo.vercel.app/trade)
 uses `NEXUM_HOST_MODE=demo`, `NEXUM_PUBLIC_NETWORK=preprod`, `CARDANO_NETWORK=preprod`
 and the existing Preprod exchange configuration. Set its own origin, encrypted review key and private ledger store.
 With a detached discovery catalog the persistent creator service must reconnect before protected-sale writes resume.

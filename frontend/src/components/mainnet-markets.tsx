@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import type { Candle } from "@/lib/markets";
 import type { MainnetPool } from "@/lib/server/mainnet-markets";
 import { TradingChart } from "./trading-chart";
-import { Brand } from "./ui";
+import { Brand, WalletButton } from "./ui";
+import { useApp } from "./state";
+import { WalletDialog } from "./workspace";
+import { RecentOrders } from "./exchange-order";
+import { SwapRewards } from "./swap-rewards";
+import { MainnetOrder } from "./mainnet-order";
 
 function useFeed<T>(path:string|null, revision:number){
   const [result,set]=useState<{path:string;revision:number;data?:T;error?:string}>();
@@ -20,8 +25,11 @@ function useFeed<T>(path:string|null, revision:number){
   return result?.path===path && result?.revision===revision?result:undefined;
 }
 const usd=(value:string|null)=>value==null?"—":Number(value).toLocaleString("en-US",{style:"currency",currency:"USD",maximumSignificantDigits:6});
-export function MainnetMarkets({demoUrl,section,initialPool}:{demoUrl?:string;section?:string;initialPool?:string}){
+export function MainnetMarkets({demoUrl,section,initialPool,orderId}:{demoUrl?:string;section?:string;initialPool?:string;orderId?:string}){
+  const app=useApp();
+  const [walletOpen,openWallet]=useState(false);
   const [id,select]=useState(initialPool);
+  const [receipt,setReceipt]=useState(orderId);
   const [interval,choose]=useState("hour");
   const [revision,refresh]=useState(0);
   const markets=useFeed<MainnetPool[]>("/market-feed",revision);
@@ -29,13 +37,18 @@ export function MainnetMarkets({demoUrl,section,initialPool}:{demoUrl?:string;se
   const history=useFeed<Candle[]>(pool?"/market-feed?pool="+pool.id+"&interval="+interval:null,revision);
   const error=markets?.error||history?.error;
   return <><header className="topbar"><div className="topbar-inner"><Brand/><span className="network-tag">Cardano Mainnet</span>
+    {app.wallet?<button className="button secondary" onClick={()=>void app.disconnect()}>Disconnect {app.wallet.label}</button>:<WalletButton onClick={()=>openWallet(true)}/>}
     {demoUrl && <a className="button secondary" href={demoUrl}>Open Preprod Demo ↗</a>}</div></header>
+    {walletOpen && <WalletDialog onClose={()=>openWallet(false)}/>}
     <main className="mainnet-markets stack"><div><small>LIVE MARKETS</small><h1>Cardano markets</h1>
-    <p>Explore Mainnet liquidity and trade history. Wallet transactions are currently available on Preprod.</p></div>
-    {section && !["trade","app","markets"].includes(section) && <div className="notice">This workspace is available on the Preprod Demo.{demoUrl && <> <a href={demoUrl}>Open Demo</a></>}</div>}
+    <p>Explore Mainnet liquidity and trade history. Select a Minswap V2 ADA pair to review a direct swap.</p></div>
+    {section && !["trade","app","markets","portfolio","rewards"].includes(section) && <div className="notice">This workspace is available on the Preprod Demo.{demoUrl && <> <a href={demoUrl}>Open Demo</a></>}</div>}
     {error && <div role="alert" className="notice">{error} <button onClick={()=>refresh(n=>n+1)}>Retry</button></div>}
+    {app.walletNotice && <p role="status">{app.walletNotice}</p>}
+    {section==="rewards" && <SwapRewards onConnect={()=>openWallet(true)}/>}
+    {section==="portfolio" && <RecentOrders/>}
     <div className="mainnet-grid"><section className="panel stack"><h2>Pool discovery</h2>
-    {markets?.data?.map(p=><button key={p.id} className="pool-choice" aria-pressed={pool?.id===p.id} onClick={()=>{select(p.id);window.history.replaceState(null,"","/trade?pool="+p.id);}}>
+    {markets?.data?.map(p=><button key={p.id} className="pool-choice" aria-pressed={pool?.id===p.id} onClick={()=>{select(p.id);setReceipt(undefined);window.history.replaceState(null,"","/trade?pool="+p.id);}}>
       {p.image && <img loading="lazy" referrerPolicy="no-referrer" src={p.image} width="28" height="28" alt=""/>}
       <span><strong>{p.name}</strong><small>{p.dex}</small></span><span>{usd(p.price)}</span></button>)}
     {!markets && <p>Loading Cardano pools…</p>}{markets?.data?.length===0 && <p>No pools returned by the index.</p>}</section>
@@ -44,5 +57,7 @@ export function MainnetMarkets({demoUrl,section,initialPool}:{demoUrl?:string;se
     {pool && <div className="pool-metrics"><div><small>Last price</small><strong>{usd(pool.price)}</strong></div><div><small>24h volume</small><strong>{usd(pool.volume)}</strong></div><div><small>Liquidity</small><strong>{usd(pool.liquidity)}</strong></div></div>}
     {history?.data?.length?<TradingChart data={history.data} label={(pool?.name??"Pool")+" Mainnet price and volume"}/>:!error && <p>{history?.data?"Waiting for an indexed trade.":id&&markets?.data&&!pool?"This pool is outside the current directory. Select a listed pool.":"Loading pool history…"}</p>}
     {pool && <a className="text-link" href={"https://www.geckoterminal.com/cardano/pools/"+pool.id} target="_blank" rel="noopener noreferrer">View pool on GeckoTerminal ↗</a>}
+    <MainnetOrder key={pool?.id??"loading"} pool={pool} orderId={receipt} onConnect={()=>openWallet(true)}/>
+    <div className="row wrap"><a href="/portfolio">Order receipts</a><a href="/rewards">Points &amp; fees</a></div>
     <small>Market data by <a href="https://www.coingecko.com/">CoinGecko</a> / GeckoTerminal</small></section></div></main></>;
 }

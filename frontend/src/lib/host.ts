@@ -2,6 +2,7 @@ export interface HostSettings {
   mode: "both" | "demo" | "live";
   readOnly: boolean;
   preprodDemo?: boolean;
+  mainnet?:boolean;
   demoUrl?: string;
   liveUrl?: string;
 }
@@ -21,6 +22,7 @@ export function hostSettings(): HostSettings {
   };
   return {
     mode,
+    ...(mainnetMarketsHost()?{mainnet:true}:{}),
     readOnly: mode === "demo" || process.env.NEXUM_READ_ONLY === "true",
     demoUrl: siteUrl(process.env.NEXUM_DEMO_ORIGIN),
     liveUrl: siteUrl(process.env.NEXUM_LIVE_ORIGIN),

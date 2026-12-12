@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import { resolve } from "node:path";
 
-const nufiFrame = process.env.NEXUM_NUFI_PREPROD === "true" && (process.env.CARDANO_NETWORK || "preprod") === "preprod"
+const nufiFrame = process.env.NEXUM_PUBLIC_NETWORK==="mainnet" && process.env.NEXUM_NUFI_MAINNET==="true" ? " https://wallet.nu.fi" : process.env.NEXUM_NUFI_PREPROD === "true" && (process.env.CARDANO_NETWORK || "preprod") === "preprod"
   ? " https://wallet-testnet-staging.nu.fi" : "";
 
 const embedOrigins = new Set((process.env.NEXUM_EMBED_ORIGINS || "http://localhost:4174,http://127.0.0.1:4174").split(",").flatMap((value) => {

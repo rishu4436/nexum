@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Live shows Cardano Mainnet pools with pair-specific TradingView candles and USD volume from CoinGecko/GeckoTerminal. Mainnet is read-only.
+- Live shows Cardano Mainnet pools with pair-specific TradingView candles and USD volume from CoinGecko/GeckoTerminal. Mainnet wallet connectivity and direct Minswap V2 reviews use separate provider and fee settings.
 - The public Demo can run the wallet-connected Preprod workspace independently of the local simulator.
 - Preprod charts aggregate verified single exact-input Minswap executions. Liquidity deposits, ambiguous batches and empty intervals do not produce candles.
 

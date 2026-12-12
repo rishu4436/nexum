@@ -43,31 +43,32 @@ export function discoverWallets(entries = installedWallets()) {
     .sort((a, b) => preference(a.id) - preference(b.id) || a.name.localeCompare(b.name));
 }
 
-export function normalizePaymentAddress(value: string) {
+export function normalizePaymentAddress(value: string, network:ChainName="preprod") {
   let bytes: Uint8Array;
-  if (value.startsWith("addr_test1")) bytes = bech32.fromWords(bech32.decode(value as "addr_test1", 130).words);
+  const mainnet=network==="mainnet";
+  if (value.startsWith("addr_test1") || value.startsWith("addr1")) bytes = bech32.fromWords(bech32.decode(value as "addr_test1", 130).words);
   else {
     if (!/^(?:[0-9a-f]{2}){29,57}$/i.test(value)) throw new Error("The wallet returned an unsupported payment address");
     bytes = Uint8Array.from(value.match(/.{2}/g)!, (byte) => Number.parseInt(byte, 16));
   }
   const type = bytes[0] >> 4;
-  if ((bytes[0] & 15) !== 0 || !((type === 6 && bytes.length === 29) || ([0, 2].includes(type) && bytes.length === 57))) {
-    throw new Error("Use an enterprise or base testnet payment address");
+  if ((bytes[0] & 15) !== (mainnet?1:0) || !((type === 6 && bytes.length === 29) || ([0, 2].includes(type) && bytes.length === 57))) {
+    throw new Error("Use an enterprise or base "+(mainnet?"mainnet":"testnet")+" payment address");
   }
-  return { address: bech32.encode("addr_test", bech32.toWords(bytes), 130), addressHex: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") };
+  return { address: bech32.encode(mainnet?"addr":"addr_test", bech32.toWords(bytes), 130), addressHex: Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("") };
 }
 
 let socialSdk: typeof import("@nufi/dapp-client-core").default | undefined;
 let socialAttempt = 0;
 
-export async function prepareSocialWallet(signal?: AbortSignal) {
+export async function prepareSocialWallet(signal?: AbortSignal,network:ChainName="preprod") {
   if (socialSdk) return socialSdk;
   const [{ default: sdk }, { initNufiDappCardanoSdk }] = await Promise.all([
     import("@nufi/dapp-client-core"), import("@nufi/dapp-client-cardano"),
   ]);
   signal?.throwIfAborted();
   if (!socialSdk) {
-    sdk.init(NUFI_PREPROD_ORIGIN, { responsive: true, zIndex: 100 });
+    sdk.init(network==="mainnet"?"https://wallet.nu.fi":NUFI_PREPROD_ORIGIN, { responsive: true, zIndex: 100 });
     initNufiDappCardanoSdk(sdk, "sso", { provider: "google" });
     socialSdk = sdk;
   }
@@ -76,9 +77,9 @@ export async function prepareSocialWallet(signal?: AbortSignal) {
 
 export async function walletEntry(id: string, network: ChainName, socialEnabled: boolean, restore = false, signal?: AbortSignal) {
   if (id === SOCIAL_WALLET) {
-    if (network !== "preprod" || !socialEnabled) throw new Error("NuFi Google onboarding is unavailable on this network");
+    if (network === "yaci" || !socialEnabled) throw new Error("NuFi Google onboarding is unavailable on this network");
     if (restore) return;
-    await prepareSocialWallet(signal);
+    await prepareSocialWallet(signal,network);
   }
   for (let attempt = 0; attempt < 12; attempt++) {
     signal?.throwIfAborted();
@@ -143,11 +144,11 @@ export async function connectWallet(id: string, network: ChainName, entry: Walle
   if (typeof api.getChangeAddress !== "function" || typeof api.getNetworkId !== "function" || typeof api.getUtxos !== "function") {
     throw new Error("This wallet lacks the required CIP-30 account capabilities");
   }
-  await holdBrowserNetwork(api);
-  const identity = normalizePaymentAddress(await api.getChangeAddress());
+  await holdBrowserNetwork(api,network);
+  const identity = normalizePaymentAddress(await api.getChangeAddress(),network);
   const validate = async () => {
-    await holdBrowserNetwork(api);
-    if (normalizePaymentAddress(await api.getChangeAddress()).address !== identity.address) throw new WalletIdentityError("Wallet account changed. Reconnect before continuing.");
+    await holdBrowserNetwork(api,network);
+    if (normalizePaymentAddress(await api.getChangeAddress(),network).address !== identity.address) throw new WalletIdentityError("Wallet account changed. Reconnect before continuing.");
   };
   return {
     id, network, ...identity, version: entry.apiVersion, label: id === SOCIAL_WALLET ? "NuFi · Google" : entry.name || id,
@@ -178,8 +179,8 @@ export async function connectWallet(id: string, network: ChainName, entry: Walle
   };
 }
 
-export async function holdBrowserNetwork(wallet: BrowserWallet) {
-  if (await wallet.getNetworkId() !== 0) throw new WalletIdentityError("Switch your wallet to the selected Cardano test network");
+export async function holdBrowserNetwork(wallet: BrowserWallet, network:ChainName="preprod") {
+  if (await wallet.getNetworkId() !== (network==="mainnet"?1:0)) throw new WalletIdentityError(network==="mainnet"?"Switch your wallet to Cardano Mainnet":"Switch your wallet to the selected Cardano test network");
 }
 
 export function textHex(text: string) {

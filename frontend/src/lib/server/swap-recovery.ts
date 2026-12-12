@@ -32,7 +32,7 @@ export function decryptReview(value:string):unknown {
 export function unseal(value:string):Record {
   try {
     const order=decryptReview(value) as Record;
-    if (order.action!=="swap" || order.network!=="preprod" || !order.evidence.swap || !order.evidence.output || !order.ledgerEnd) throw new Error();
+    if (order.action!=="swap" || !["preprod","mainnet"].includes(order.network) || !order.evidence.swap || !order.evidence.output || !order.ledgerEnd) throw new Error();
     return order;
   } catch { throw new HttpError(400,"Invalid exchange receipt. Check the order hash in the explorer."); }
 }
@@ -44,7 +44,7 @@ export async function observeOrder(chain:Chain, order:Record):Promise<Transactio
 export async function observePlacement(chain:Chain, order:Pick<SwapIntent,"hash"|"owner"|"evidence"|"ledgerEnd">):Promise<TransactionObservation> {
   const {hash,owner,evidence:{swap,output}} = order;
   const pending = {hash,swap,status:"uncertain",observation:"unavailable"};
-  if (!swap || !output || chain.name !== "preprod") return pending;
+  if (!swap || !output || chain.name === "yaci" || owner.startsWith("addr1")!==(chain.name==="mainnet")) return pending;
   try {
     const detail = await chain.provider.get("txs/"+hash);
     if (detail.hash!==hash) return pending;

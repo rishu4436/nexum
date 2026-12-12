@@ -42,8 +42,8 @@ export function Back({ href = "/launches", label = "Launches" }: { href?: string
 }
 
 export function Explorer({ tx, network }: { tx: string; network: string }) {
-  if (network !== "preprod") return <code title={tx}>{shortId(tx, 7)}</code>;
-  return <a className="source" href={`https://preprod.cardanoscan.io/transaction/${tx}`} target="_blank" rel="noreferrer">{shortId(tx, 6)} <ExternalLink size={12} /></a>;
+  if (network !== "preprod" && network!=="mainnet") return <code title={tx}>{shortId(tx, 7)}</code>;
+  return <a className="source" href={`https://${network==="preprod"?"preprod.":""}cardanoscan.io/transaction/${tx}`} target="_blank" rel="noreferrer">{shortId(tx, 6)} <ExternalLink size={12} /></a>;
 }
 
 export function Modal({ title, children, onClose, suspended = false }: { title: string; children: ReactNode; onClose: () => void; suspended?: boolean }) {

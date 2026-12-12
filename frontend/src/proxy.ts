@@ -9,7 +9,8 @@ export async function proxy(request:NextRequest){
   const response=NextResponse.next();
   if(mainnetMarketsHost()){
     const path=request.nextUrl.pathname;
-    if(path==="/api/health" || path==="/exchange/health") return NextResponse.json({ok:true,network:"mainnet",readOnly:true,providerConfigured:false});
+    if(path.startsWith("/exchange/"))return response;
+    if(path==="/api/health") return NextResponse.rewrite(new URL("/exchange/health",request.url));
     if(["/api/","/exchange/","/artwork/"].some(prefix=>path.startsWith(prefix))) return NextResponse.json({error:"Mainnet is available for market discovery. Transaction services are offline."},{status:403});
     return response;
   }

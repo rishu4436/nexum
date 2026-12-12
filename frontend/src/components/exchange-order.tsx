@@ -14,25 +14,25 @@ import { CopyValue } from "./token-board";
 import { ErrorNotice, Explorer } from "./ui";
 
 type Record = { hash:string; receipt:string; swap:SwapReview; fee:string; started:number; symbol:string; ended?:number };
-const prefix="nexum.exchange.preprod.";
-const listKey=prefix+"orders";
-function readOrders():Record[] {
+function readOrders(network:string):Record[] {
+  const prefix="nexum.exchange."+network+".",listKey=prefix+"orders";
   try {
     const ids=JSON.parse(localStorage.getItem(listKey)??"[]") as string[];
     return ids.map(id=>JSON.parse(localStorage.getItem(prefix+id)??"null") as Record)
       .filter(o=>o?.swap && /^[0-9a-f]{64}$/.test(o.hash) && !!o.receipt);
   } catch { return []; }
 }
-function saveOrder(order:Record) {
-  const ids=readOrders().map(x=>x.hash).filter(id=>id!==order.hash);
+function saveOrder(order:Record,network:string) {
+  const prefix="nexum.exchange."+network+".",listKey=prefix+"orders";
+  const ids=readOrders(network).map(x=>x.hash).filter(id=>id!==order.hash);
   localStorage.setItem(prefix+order.hash,JSON.stringify(order));
   localStorage.setItem(listKey,JSON.stringify([order.hash,...ids]));
 }
 export function RecentOrders(){
   const app=useApp();
   const [orders,setOrders]=useState<Record[]>([]);
-  useEffect(()=>{if(!app.demo) setOrders(readOrders());},[app.demo,app.revision]);
-  if(app.demo || !orders.length || app.network!=="preprod")return null;
+  useEffect(()=>{if(!app.demo) setOrders(readOrders(app.network));},[app.demo,app.revision,app.network]);
+  if(app.demo || !orders.length || app.network==="yaci")return null;
   return <section className="panel stack recent-orders"><h3>Swap orders on this device</h3>
     {orders.slice(0,10).map(o=><Link className="row between wrap" href={"/trade?asset="+o.swap.asset+"&order="+o.hash} key={o.hash}>
       <strong className="row"><TokenLogo asset={o.swap.asset} size={26}/>{o.symbol} · {shortId(o.hash,6)}</strong><small>{new Date(o.started).toLocaleString()} · Check receipt →</small>
@@ -52,10 +52,10 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
   const done=status?.execution?.state==="filled" || status?.execution?.state==="returned" || status?.status==="rejected";
   useEffect(()=>{
     if (app.demo || !orderId) return;
-    const saved=readOrders().find(o=>o.hash===orderId);
+    const saved=readOrders(app.network).find(o=>o.hash===orderId);
     if (saved) {setRecord(saved);start(saved.started);}
     else setError("Open this receipt on the browser that placed the order.");
-  },[orderId,!!app.demo]);
+  },[orderId,!!app.demo,app.network]);
   useEffect(()=>{
     if(!record || done || app.demo || !record.receipt) return;
     let active=true, timer:ReturnType<typeof setTimeout>;
@@ -67,7 +67,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
         if(result.execution?.state==="filled" || result.execution?.state==="returned"){
           const final={...record!,ended:record!.ended??Date.now()};
           setRecord(final);app.refresh();
-          try {saveOrder(final);} catch { /* The original recovery entry is already saved. */ }
+          try {saveOrder(final,app.network);} catch { /* The original recovery entry is already saved. */ }
           return;
         }
       } catch { if(active)setError("Index unavailable. Keep this receipt open or resume it from Portfolio."); }
@@ -119,15 +119,17 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
         setStatus({hash:"",status:"confirmed",execution:{state:"filled",received:swap.expected}});
         return;
       }
-      if(!account || app.wallet!==account || account.network!=="preprod")throw new Error("Account changed. Request a new review.");
+      if(!account || app.wallet!==account || account.network!==app.network)throw new Error("Account changed. Request a new review.");
       const witnesses=await account.signTx(review.cbor);
       setBusy("Checking signature…");
       const signed=await api<{hash:string;receipt:string}>("exchange/authorize",{receipt:review.id,witnesses});
       if(signed.hash!==review.hash)throw new Error("Unexpected order hash.");
       const saved={...base,receipt:signed.receipt};
-      try{saveOrder(saved);}catch{throw new Error("Browser storage unavailable. Nothing was submitted.");}
+      try{saveOrder(saved,app.network);}catch{throw new Error("Browser storage unavailable. Nothing was submitted.");}
       setRecord(saved);setReview(null);
-      history.replaceState(null,"","/trade?asset="+swap.asset+"&order="+saved.hash);
+      const url=new URL(window.location.href);
+      url.pathname="/trade";url.searchParams.set("asset",swap.asset);url.searchParams.set("order",saved.hash);
+      history.replaceState(null,"",url);
       await send(saved);
     });
   }
@@ -139,7 +141,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
   const step=review?1:record?done?3:2:0;
   const details=record??review;
   const swap=details?.swap;
-  const pay=swap?.from==="tADA", token=record?.symbol??symbol, ada=app.demo?"Demo ADA":"tADA";
+  const pay=swap?.from==="tADA", token=record?.symbol??symbol, ada=app.demo?"Demo ADA":app.network==="mainnet"?"ADA":"tADA";
   const paid=swap?displayUnits(swap.amount,pay?undefined:swap.asset)+" "+(pay?ada:token):"";
   const out=(value:string)=>displayUnits(value,pay?swap?.asset:undefined)+" "+(pay?token:ada);
   const received=status?.execution?.received;
@@ -154,13 +156,13 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       <div className="row between"><span>Batcher fee limit</span><strong>2 {ada}</strong></div>
       <div className="row between"><span>Returnable deposit</span><strong>2 {ada}</strong></div>
       {record?.ended && !app.demo && <small>Review to first observed payout · {Math.round((record.ended-record.started)/1000)}s</small>}
-      <small>{app.demo?"Simulation only · No signing or network activity":"Preprod · Minswap V2 · "+swap.slippage/100+"% slippage"}</small>
+      <small>{app.demo?"Simulation only · No signing or network activity":(app.network==="mainnet"?"Mainnet":"Preprod")+" · Minswap V2 · "+swap.slippage/100+"% slippage"}</small>
       <code className="break">{swap.asset}</code>
     </div>
     {review && !app.demo && <><small>Review by {new Date(review.expiresAt).toLocaleTimeString()} · Order expires {new Date(swap.expiry).toLocaleTimeString()}. Cancellation can take longer and cost up to 0.5 tADA in tips.</small>
       <details><summary>Signing account and exact outputs</summary><code className="break">{account?.address}</code>{review.outputs.map((o,i)=><div key={i} className="stack"><code className="break">{o.address}</code>{o.value.map(v=><small key={v.unit}>{v.quantity} · {v.unit}</small>)}</div>)}</details></>}
-    {record && !app.demo && <><div className="row wrap">Order <Explorer tx={record.hash} network="preprod"/><CopyValue value={record.hash} label="Copy order hash"/></div>
-      {status?.execution?.tx && <div className="row wrap">Settlement <Explorer tx={status.execution.tx} network="preprod"/><CopyValue value={status.execution.tx} label="Copy settlement hash"/></div>}
+    {record && !app.demo && <><div className="row wrap">Order <Explorer tx={record.hash} network={app.network}/><CopyValue value={record.hash} label="Copy order hash"/></div>
+      {status?.execution?.tx && <div className="row wrap">Settlement <Explorer tx={status.execution.tx} network={app.network}/><CopyValue value={status.execution.tx} label="Copy settlement hash"/></div>}
       {!done && <p role="status">{status?.status==="confirmed"?"Order placed. Waiting for verified payment.":"Checking the original order. Avoid submitting another swap."} Resume from Portfolio on this device.</p>}</>}
     {swap.feeVersion===1&&<small>{app.demo?"Virtual fee deducted on simulated fill.":"Accrued on verified fills. Settle from 2 tADA in Rewards."} <Link href="/rewards" className="text-link">View statement ↗</Link></small>}
     <ErrorNotice message={error}/>

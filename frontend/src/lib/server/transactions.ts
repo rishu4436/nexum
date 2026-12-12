@@ -13,7 +13,7 @@ import { buildSwap, execution } from "./minswap";
 import { HttpError } from "./http";
 
 const hex = z.string().regex(/^(?:[0-9a-f]{2})+$/).max(24_000);
-const wallet = z.object({ address: paymentAddress, utxos: z.array(hex).min(1).max(120), network: chainName });
+const wallet = z.object({ address: z.union([paymentAddress,z.string().regex(/^addr1[0-9a-z]{30,110}$/)]), utxos: z.array(hex).min(1).max(120), network: chainName });
 const projectId = z.uuid();
 const saleAction = z.enum(["contribute", "finalize", "settle", "refund", "recover-inventory"]);
 const vestingAction = z.enum(["vesting-lock", "vesting-claim", "vesting-recover"]);
@@ -66,8 +66,8 @@ const titles: Record<z.infer<typeof transactionInput>["action"], string> = {
 
 export type SwapIntent = Pick<Intent, "hash" | "network" | "owner" | "action" | "cbor" | "evidence" | "expires" | "ledgerStart" | "ledgerEnd">;
 export async function prepareTransaction(input: z.infer<typeof transactionInput>, user?: Session, sealReview?: (intent: SwapIntent) => string) {
-  const chain = await getChain();
   const { action } = input;
+  const chain = await getChain(action==="swap" && !!sealReview);
   if (chain.name !== input.wallet.network) throw new HttpError(409, "The selected network changed. Reconnect the wallet.");
   const payer = await verifiedWallet(chain, input.wallet.address, input.wallet.utxos).catch(asIssue);
   const owner = input.wallet.address;
@@ -77,7 +77,7 @@ export async function prepareTransaction(input: z.infer<typeof transactionInput>
 
   try {
     if (action === "swap") {
-      if (!sealReview) throw new HttpError(409, "Use the hosted exchange to review a Preprod swap.");
+      if (!sealReview) throw new HttpError(409, "Use the hosted exchange to review a swap.");
       const result = await buildSwap(chain, payer.wallet, owner, input.swap);
       built = result.built;
       selection = result.selection;

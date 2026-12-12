@@ -28,14 +28,14 @@ export interface Ledger {
 export const emptyLedger = ():Ledger => ({pending:{},fills:{},closed:{},payments:{}});
 export function referralCode(owner:string) {
   const {pubKeyHash} = deserializeAddress(owner);
-  if (!owner.startsWith("addr_test1") || !pubKeyHash) throw new HttpError(400,"Use a Preprod payment address.");
+  if ((!owner.startsWith("addr_test1") && !owner.startsWith("addr1")) || !pubKeyHash) throw new HttpError(400,"Use a Cardano payment address.");
   return pubKeyHash;
 }
-function referralAddress(code:string) {
-  return serializeAddressObj(pubKeyAddress(code),0);
+function referralAddress(code:string,owner:string) {
+  return serializeAddressObj(pubKeyAddress(code),owner.startsWith("addr1")?1:0);
 }
 function key(owner:string) {
-  return "exchange/v1/preprod/"+createHash("sha256").update(referralCode(owner)).digest("hex")+".json";
+  return "exchange/v1/"+(owner.startsWith("addr1")?"mainnet":"preprod")+"/"+createHash("sha256").update(referralCode(owner)).digest("hex")+".json";
 }
 async function load(owner:string) {
   if(!process.env.VERCEL && !process.env.BLOB_READ_WRITE_TOKEN) {
@@ -95,7 +95,7 @@ export async function registerOrder(order:SwapIntent, inviter?:string) {
     return true;
   });
   if (ledger.inviter) {
-    await updateLedger(referralAddress(ledger.inviter),state=>{
+    await updateLedger(referralAddress(ledger.inviter,owner),state=>{
       const referrals=state.referrals??={};
       if(referrals[buyer]) return false;
       referrals[buyer]={checked:0};
@@ -211,7 +211,7 @@ export async function updateInviter(buyer:string, ledger:Ledger) {
   if(!ledger.inviter || ledger.inviter===referralCode(buyer)) return;
   const purchase=Object.values(ledger.fills).find(f=>f.from==="tADA");
   if(!purchase) return;
-  await updateLedger(referralAddress(ledger.inviter),state=>{
+  await updateLedger(referralAddress(ledger.inviter,buyer),state=>{
     const rows=state.referrals??={};
     const code=referralCode(buyer);
     if(rows[code]?.order) return false;
@@ -233,7 +233,7 @@ export async function rewardsAccount(chain:Chain, owner:string):Promise<FeeAccou
       return true;
     });
     await Promise.all(pending.map(async ([buyer])=>{
-      const addr=referralAddress(buyer);
+      const addr=referralAddress(buyer,owner);
       await updateInviter(addr,await reconcile(chain,addr));
     }));
     ledger=(await load(owner)).state;

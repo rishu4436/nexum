@@ -40,16 +40,16 @@ export function providerConfigured() {
   const chain = configuredNetwork();
   const provider = process.env.CARDANO_PROVIDER || (chain === "yaci" ? "yaci" : "demeter");
   if (chain === "yaci") return provider === "yaci";
-  return provider === "demeter" && validDemeterKey(process.env.DEMETER_API_KEY?.trim() ?? "");
+  return provider === "demeter" && validDemeterKey((chain==="mainnet"?process.env.DEMETER_MAINNET_API_KEY:process.env.DEMETER_API_KEY)?.trim() ?? "");
 }
 
-let preprod: { key: string; provider: DemeterProvider; genesis?: Promise<void> } | undefined;
+let cached: { network:string; key: string; provider: DemeterProvider; genesis?: Promise<void> } | undefined;
 
-function verifiedPreprod(key: string) {
-  if (preprod?.key !== key) preprod = { key, provider: new DemeterProvider("preprod", key) };
-  const state = preprod;
+function verifiedPublicProvider(network:"mainnet"|"preprod",key: string) {
+  if (cached?.key !== key || cached.network!==network) cached = { network,key, provider: new DemeterProvider(network, key) };
+  const state = cached;
   state.genesis ??= state.provider.get("genesis").then((genesis) => {
-    if (Number(genesis?.network_magic) !== 1) throw new HttpError(503, "The Demeter port is on a different Cardano network");
+    if (Number(genesis?.network_magic) !== (network==="mainnet"?764824073:1)) throw new HttpError(503, "The Demeter port is on a different Cardano network");
   }).catch((error: unknown) => {
     state.genesis = undefined;
     throw error;
@@ -67,8 +67,8 @@ async function chainClock(provider: Provider) {
   return { now, slot };
 }
 
-export async function getChain(): Promise<Chain> {
-  if (mainnetMarketsHost()) throw new HttpError(403,"Mainnet transaction services are offline.");
+export async function getChain(exchange=false): Promise<Chain> {
+  if ((mainnetMarketsHost() || configuredNetwork()==="mainnet") && !(exchange && mainnetMarketsHost() && configuredNetwork()==="mainnet")) throw new HttpError(403,"Mainnet transaction services are offline.");
   if (!providerConfigured()) throw new HttpError(503, "Configure a Cardano provider for this network");
   const name = configuredNetwork();
   try {
@@ -83,9 +83,9 @@ export async function getChain(): Promise<Chain> {
       return { name, provider, network, ...clock };
     }
 
-    const { provider, genesis } = verifiedPreprod(process.env.DEMETER_API_KEY!.trim());
+    const { provider, genesis } = verifiedPublicProvider(name,(name==="mainnet"?process.env.DEMETER_MAINNET_API_KEY:process.env.DEMETER_API_KEY)!.trim());
     const [clock] = await Promise.all([chainClock(provider), genesis]);
-    return { name, provider, network: "preprod", ...clock };
+    return { name, provider, network: name, ...clock };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     const status = (error as { status?: number } | null)?.status;
@@ -104,8 +104,9 @@ export function saleAt(chain: Chain, id: string, wallet = readOnlyWallet) {
 }
 
 export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: string[]) {
+  const prefix=chain.name==="mainnet"?"addr1":"addr_test1";
   const change = deserializeAddress(address);
-  if (!change.pubKeyHash || !address.startsWith("addr_test1")) throw new HttpError(400, "Connect a compatible testnet wallet payment address");
+  if (!change.pubKeyHash || !address.startsWith(prefix)) throw new HttpError(400, "Connect a compatible wallet payment address");
   const walletOutputs = cip30Utxos.map((data) => toMeshUtxo(data));
   const addresses = [...new Set(walletOutputs.map((utxo) => utxo.output.address))];
   if (!addresses.length) throw new HttpError(409, "The wallet has no UTxOs to verify on the selected network");
@@ -113,7 +114,7 @@ export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: 
   for (const walletAddress of addresses) {
     const credentials = deserializeAddress(walletAddress);
     const sameStake = Boolean(change.stakeCredentialHash) && credentials.stakeCredentialHash === change.stakeCredentialHash;
-    if (!walletAddress.startsWith("addr_test1") || !credentials.pubKeyHash || (walletAddress !== address && !sameStake)) {
+    if (!walletAddress.startsWith(prefix) || !credentials.pubKeyHash || (walletAddress !== address && !sameStake)) {
       throw new HttpError(409, "Wallet inputs do not belong to the selected payment account");
     }
   }
@@ -122,7 +123,7 @@ export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: 
   const match = new Map(available.map((utxo) => [outRef(utxo), utxo]));
   const utxos = [...new Map(walletOutputs.map((output) => [outRef(output), match.get(outRef(output))])).values()].filter((utxo): utxo is UTxO => Boolean(utxo));
   if (!utxos.length) throw new HttpError(409, "No wallet inputs are unspent on the selected network. Check the wallet's network and funding.");
-  const wallet: TxWallet = { getChangeAddress: async () => address, getUtxos: async () => utxos, getNetworkId: async () => 0 };
+  const wallet: TxWallet = { getChangeAddress: async () => address, getUtxos: async () => utxos, getNetworkId: async () => chain.name==="mainnet"?1:0 };
   return { wallet, utxos, key: change.pubKeyHash };
 }
 

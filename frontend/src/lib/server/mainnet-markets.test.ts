@@ -19,10 +19,10 @@ it("scopes paid data to the selected Cardano pool and orders OHLCV chronological
 });
 it("serves Mainnet health while refusing Preprod reads, signing and uploads on the Mainnet host",async()=>{
   vi.stubEnv("NEXUM_PUBLIC_NETWORK","mainnet");
-  for(const route of ["/exchange/submit","/api/transactions/review","/artwork/upload","/api/launches"]){
+  for(const route of ["/api/transactions/review","/artwork/upload","/api/launches"]){
     expect((await proxy(new NextRequest("https://main.test"+route))).status).toBe(403);
   }
-  expect(await (await proxy(new NextRequest("https://main.test/api/health"))).json()).toMatchObject({network:"mainnet",readOnly:true});
+  expect((await proxy(new NextRequest("https://main.test/api/health"))).headers.get("x-middleware-rewrite")).toBe("https://main.test/exchange/health");
 });
 it("opens the real wallet workspace on the Preprod Demo",()=>{
   vi.stubEnv("NEXUM_READ_ONLY","false");vi.stubEnv("NEXUM_PUBLIC_NETWORK","preprod");vi.stubEnv("NEXUM_HOST_MODE","demo");

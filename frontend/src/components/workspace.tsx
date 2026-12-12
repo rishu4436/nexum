@@ -89,16 +89,16 @@ function phaseLaunch(page: string, id?: string) {
   return ["launches", "passport", "buy"].includes(page) && id ? id : undefined;
 }
 
-function WalletDialog({ onClose }: { onClose: () => void }) {
+export function WalletDialog({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [search,setSearch]=useState("");
   const [installed, setInstalled] = useState(() => discoverWallets());
   const active = useRef<AbortController | null>(null);
-  const canUseGoogle = !app.wallet && app.network === "preprod" && Boolean(app.health?.nufiEnabled);
+  const canUseGoogle = !app.wallet && app.network !== "yaci" && Boolean(app.health?.nufiEnabled);
   useEffect(() => {
-    if (canUseGoogle) void prepareSocialWallet().catch(() => { /* The connect action can retry initialization. */ });
+    if (canUseGoogle) void prepareSocialWallet(undefined,app.network).catch(() => { /* The connect action can retry initialization. */ });
   }, [canUseGoogle]);
   useEffect(() => {
     const timer = window.setInterval(() => setInstalled(discoverWallets()), 500);
@@ -118,11 +118,11 @@ function WalletDialog({ onClose }: { onClose: () => void }) {
   return <><Modal title={app.wallet ? "Connected wallet" : "Connect Cardano wallet"} onClose={onClose} suspended={busy === SOCIAL_WALLET}>
     <div className="stack"><ErrorNotice message={error} />
       {app.wallet ? <WalletDesk close={onClose}/> : <>
-        <div className="wallet-intro"><span className="network-tag">{app.network==="yaci"?"Local Yaci":"Cardano Preprod · Test ADA"}</span><p>Connect to review a transaction. You approve each signature separately.</p></div>
+        <div className="wallet-intro"><span className="network-tag">{app.network==="mainnet"?"Cardano Mainnet · ADA":app.network==="yaci"?"Local Yaci":"Cardano Preprod · Test ADA"}</span><p>Connect to review a transaction. You approve each signature separately.</p></div>
         <section className="wallet-choice social-choice stack tight"><h3>Embedded wallet</h3><p>Open or create a NuFi wallet with your Google account. No extension required.</p>
         {!app.health && (app.healthError ? <ErrorNotice message="NEXUM could not identify its network. Reload this page to try again." /> : <p role="status" className="small muted">Identifying the NEXUM network…</p>)}
         <button className="button primary full" disabled={Boolean(busy) || !canUseGoogle} onClick={() => connect(SOCIAL_WALLET)}><span className="google-mark" aria-hidden="true">G</span>Continue with Google <ChevronRight size={16} /></button>
-        {app.health && !app.health.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "NuFi Google onboarding requires a configured Preprod provider."}</p>}
+        {app.health && !app.health.nufiEnabled && <p className="small muted">{app.network === "yaci" ? "NuFi Google onboarding uses Cardano Preprod." : "Google onboarding is unavailable for this network."}</p>}
         </section>
         <section className="wallet-choice stack tight"><div className="row between"><h3>External wallets</h3><small>CIP-30</small></div>
         {installed.length>3&&<input placeholder="Find a wallet" aria-label="Find a wallet" value={search} onChange={e=>setSearch(e.target.value)}/>}

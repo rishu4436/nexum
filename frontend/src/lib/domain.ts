@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const chainName = z.enum(["preprod", "yaci"]);
+export const chainName = z.enum(["preprod", "yaci", "mainnet"]);
 export type ChainName = z.infer<typeof chainName>;
 export const hash = z.string().regex(/^[0-9a-f]{64}$/);
 export const policy = z.string().regex(/^[0-9a-f]{56}$/);
