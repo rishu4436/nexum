@@ -22,3 +22,7 @@ export function hostSettings(): HostSettings {
     liveUrl: siteUrl(process.env.NEXUM_LIVE_ORIGIN),
   };
 }
+
+export function publicDiscoveryOnly() {
+  return process.env.NEXUM_HOST_MODE === "live" && Boolean(process.env.NEXUM_DISCOVERY_CATALOG);
+}

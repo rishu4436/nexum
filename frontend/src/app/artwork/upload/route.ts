@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
-import { hostSettings } from "@/lib/host";
+import { creatorUnavailable } from "@/lib/server/discovery";
+import { hostSettings,publicDiscoveryOnly } from "@/lib/host";
 import { configuredNetwork } from "@/lib/server/chain";
 import { readSession } from "@/lib/server/db";
 import { ensureSameOrigin, failure, HttpError, json, rateLimit, readInput } from "@/lib/server/http";
@@ -22,6 +23,7 @@ async function founder(request:NextRequest){
 }
 export async function POST(request:NextRequest){
   try{
+    if(publicDiscoveryOnly()) throw creatorUnavailable();
     if(hostSettings().readOnly || hostSettings().mode==="demo")throw new HttpError(403,"Demo logos stay in your browser.");
     ensureSameOrigin(request);
     rateLimit(request,"studio-logos",12);

@@ -6,7 +6,8 @@ import { z } from "zod";
 import { assetId, chainName, description, hash, launchId, paymentAddress, positive, quoteLaunch, saleTerms, vestingTerms, type Launch } from "@/lib/domain";
 import { campaignBelongs, campaignStats, designFor, noteVisit, projectForLaunch, saveDesign } from "@/lib/server/db";
 import { designInput, visitInput, campaignId } from "@/lib/distribution";
-import { hostSettings } from "@/lib/host";
+import { creatorUnavailable, publicRead, publishedCatalog } from "@/lib/server/discovery";
+import { hostSettings, publicDiscoveryOnly } from "@/lib/host";
 import { beneficiaryVesting, configuredNetwork, getChain, providerConfigured, readLaunch, saleAt } from "@/lib/server/chain";
 import {
   beneficiaryProjects, challenge, closeSession, consumeChallenge, createCampaign, createProject, creditsForBuyer, creditsForProject, discardReview,
@@ -29,12 +30,14 @@ export async function GET(request: NextRequest, context: Context) {
     const [route, id, section] = (await context.params).path;
     const host = hostSettings();
     const network = configuredNetwork();
+    const detached=publicDiscoveryOnly();
+    if(detached && !publicRead(route)) throw creatorUnavailable();
     if (host.mode === "demo") {
       if (route === "health") return json({ ok: true, network: "demo", providerConfigured: false, transactionsEnabled: false });
       throw new HttpError(403, "The Demo site uses simulated data.");
     }
     if (route === "health") return json({ ok: true, network, providerConfigured: providerConfigured(),
-      ...(host.mode === "live" ? { transactionsEnabled: !host.readOnly } : {}),
+      ...(host.mode === "live" ? { transactionsEnabled: !host.readOnly && !detached } : {}),
       ...(!host.readOnly && network === "preprod" && providerConfigured() && process.env.NEXUM_NUFI_PREPROD === "true" ? { nufiEnabled: true } : {}) });
     if (route === "swaps" && id === "pool") {
       rateLimit(request, "swap-pool", 30);
@@ -54,15 +57,18 @@ export async function GET(request: NextRequest, context: Context) {
     }
     if (route === "launches" && !id) {
       if (!providerConfigured()) return json({ network, launches: [], availability: "unconfigured" });
-      const projects = publishedProjects(network);
+      const projects = detached ? publishedCatalog() : publishedProjects(network);
       if (!projects.length) return json({ network, launches: [], availability: "configured" });
       const chain = await getChain();
       const found = await Promise.allSettled(projects.map((project) => readLaunch(chain, project.launchId!, project)));
       const launches = found.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      if(detached && !launches.length) throw new HttpError(503,"The chain index could not verify the published launches. Please retry shortly.");
       return json({ network, launches, availability: launches.length === projects.length ? "available" : "partial" });
     }
     if (route === "launches" && id) {
-      const launch = await readLaunch(await getChain(), launchId.parse(id));
+      const saleId=launchId.parse(id);
+      const profile=detached ? publishedCatalog().find(row=>row.launchId===saleId) ?? null : undefined;
+      const launch = await readLaunch(await getChain(), saleId, profile);
       if (section === "passport") return json({ id: launch.id, network: launch.network, claims: launch.claims, observedAt: launch.observedAt });
       return json(launch);
     }
@@ -75,7 +81,8 @@ export async function GET(request: NextRequest, context: Context) {
     }
     if (route === "quotes") {
       const chain = await getChain();
-      const launch = await readLaunch(chain, launchId.parse(request.nextUrl.searchParams.get("sale")));
+      const saleId=launchId.parse(request.nextUrl.searchParams.get("sale"));
+      const launch=await readLaunch(chain,saleId,detached ? publishedCatalog().find(row=>row.launchId===saleId) ?? null : undefined);
       try { return json(quoteLaunch(launch, positive.parse(request.nextUrl.searchParams.get("lots")), chain.now)); }
       catch (error) { if (error instanceof z.ZodError) throw error; throw new HttpError(409, error instanceof Error ? error.message : "Quote unavailable"); }
     }
@@ -154,6 +161,7 @@ export async function POST(request: NextRequest, context: Context) {
     const host = hostSettings();
     const [route, id, section] = (await context.params).path;
     if (host.mode === "demo") throw new HttpError(403, "The Demo site uses simulated data.");
+    if (publicDiscoveryOnly()) throw creatorUnavailable();
     if (host.readOnly && route !== "assistant") throw new HttpError(503, "Preprod wallet actions are unavailable on this site.");
     ensureSameOrigin(request);
     const input = await readInput(request);

@@ -124,7 +124,9 @@ export async function verifiedWallet(chain: Chain, address: string, cip30Utxos: 
   return { wallet, utxos, key: change.pubKeyHash };
 }
 
-export async function publishedVesting(chain: Chain, project: Project, unit: string) {
+type PublicProject = Pick<Project,"metadata"|"mintTx"|"owner"|"vesting"|"vestingTx"|"vestingIndex">;
+
+export async function publishedVesting(chain: Chain, project: PublicProject, unit: string) {
   if (!project.vestingTx || project.vestingIndex === null || !project.vesting) return;
   const [outputs, details] = await Promise.all([chain.provider.fetchUTxOs(project.vestingTx), chain.provider.get("txs/" + project.vestingTx)]);
   if (details?.hash !== project.vestingTx || details.valid_contract === false) return;
@@ -190,7 +192,7 @@ export async function beneficiaryVesting(chain: Chain | null, project: Project):
   } catch { return empty; }
 }
 
-export async function readLaunch(chain: Chain, id: string, project = projectForLaunch(id)): Promise<Launch> {
+export async function readLaunch(chain: Chain, id: string, project: PublicProject | null | undefined = projectForLaunch(id)): Promise<Launch> {
   const sale = saleAt(chain, id);
   let current: Awaited<ReturnType<ProtectedSale["readState"]>>;
   try {

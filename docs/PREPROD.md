@@ -46,3 +46,9 @@ Demeter can return empty 401 and 429 responses. The server backs off after throt
 Authorized Preprod reads verified network magic 1, the current chain tip, protocol parameters and Plutus cost models. Public transaction `790af2a49203104cdfd4dc8cf26c17ba96bd6f23931e78f0b8799dd1749539d5` demonstrated populated live UTxO reads, inline datum and CBOR retrieval, and a spending input matching `7dd2a81333a4399771348266650607daa28cee873be4d55f9668e9df2dfc64ed#1` in address history. Record NEXUM-signed Preprod transactions separately from these provider checks and the [local Yaci evidence](STATUS.md).
 
 Koios can be evaluated later as an independent Preprod read source. Reconcile conflicting results before using either provider to release a signed intent. The current app uses Demeter for public reads and submission. [Cardano Koios documentation](https://developers.cardano.org/docs/get-started/koios/)
+
+### Keeping public discovery online while the creator API is offline
+
+On the Live Vercel project, setting the server-only production variable `NEXUM_DISCOVERY_CATALOG` to a JSON array of published Preprod project profiles disables the remote API rewrite. Each entry contains the launch ID, public founder address, published metadata, mint transaction, and optional published vesting terms and output reference. The site verifies sale and vesting state against Demeter on each read. Wallet history and creator writes return HTTP 503 during this mode. The independent exchange and referral ledger continue serving Preprod.
+
+To reconnect, point `NEXUM_LIVE_API_ORIGIN` at the stable HTTPS origin serving the original database, remove `NEXUM_DISCOVERY_CATALOG` and stage a Live build. Check the catalog, Passport and authenticated Studio routing before promotion.

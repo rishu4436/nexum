@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { campaignId,designSchema } from "./lib/distribution";
 import { HttpError, readInput } from "./lib/server/request-body";
+import { publicDiscoveryOnly } from "./lib/host";
 import { launchId } from "./lib/domain";
 
 // Only the read-only preview may be framed. Wallet and Studio routes remain first-party.
 export async function proxy(request:NextRequest){
   const response=NextResponse.next();
+  if(publicDiscoveryOnly()) return response;
   if(request.nextUrl.pathname.startsWith("/api/transactions/review")){
     if(request.method!=="POST" || process.env.NEXUM_HOST_MODE!=="live" || !process.env.NEXUM_LIVE_API_ORIGIN) return response;
     // The persistent sale API can be deployed independently of the hosted exchange.
