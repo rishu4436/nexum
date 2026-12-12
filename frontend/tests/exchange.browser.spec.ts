@@ -47,3 +47,14 @@ test("Demo discovery, chart, bidirectional swap, receipt and persistence stay is
   await expect(page.getByRole("region",{name:"Token discovery"})).toBeVisible();
   expect(reads).toEqual([]);
 });
+
+test("opens the chart directly from a collapsed mobile asset rail",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/trade?demo=1");
+  await page.getByRole("button",{name:"Expand chart"}).click();
+  const modal=page.getByRole("dialog");
+  await expect(modal.locator(".trading-plot canvas").first()).toBeVisible();
+  await modal.getByRole("button",{name:"Fib",exact:true}).click();
+  await modal.getByRole("button",{name:"Close",exact:true}).click();
+  await expect(modal).toHaveCount(0);
+});

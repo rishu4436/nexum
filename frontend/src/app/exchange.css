@@ -80,8 +80,7 @@
   .asset-rail { border-right:0; border-bottom:1px solid var(--border); gap:8px; }
   .trade-main { padding:16px; }
   .pool-metrics { padding:9px 0; gap:8px; }
-  .asset-rail .chart-frame>:not(:first-child) { display:none; }
-  .asset-rail #token-chart:target .chart-frame>* { display:flex; }
+  .asset-rail #token-chart:not(:target) .chart-frame>:not(:first-child):not(dialog) { display:none; }
   .asset-rail #token-chart { scroll-margin-top:80px; }
   .board-row { grid-template-columns:minmax(0,1fr) minmax(0,.85fr) 16px; gap:8px; font-size:12px; padding-right:10px; }
   .board-entry { grid-template-columns:35px minmax(0,1fr); }
