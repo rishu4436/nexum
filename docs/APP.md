@@ -16,9 +16,9 @@ Public discovery works without a wallet. From a Live transaction or the wallet d
 
 ## Separate hosted sites
 
-Use `NEXUM_HOST_MODE=demo` for a dedicated simulation site. It starts in Demo, stores virtual balances in the browser, and rejects server-side wallet and chain requests. Use `NEXUM_HOST_MODE=live` for the separate Preprod site. It ignores Demo preferences and serves verified launch data when a provider is configured. Set `NEXUM_DEMO_ORIGIN` and `NEXUM_LIVE_ORIGIN` to link the sites.
+Public Demo uses `NEXUM_HOST_MODE=demo` with `NEXUM_PUBLIC_NETWORK=preprod` and `CARDANO_NETWORK=preprod`. Live uses `NEXUM_HOST_MODE=live`, `NEXUM_PUBLIC_NETWORK=mainnet` and `CARDANO_NETWORK=mainnet`. The two deployments have separate credentials, wallets and transaction records. Set `NEXUM_DEMO_ORIGIN` and `NEXUM_LIVE_ORIGIN` to link them.
 
-Use `NEXUM_READ_ONLY=true` for a public Live preview while provider access and persistent storage are pending. Enable wallet actions only after the Live service has a working Preprod provider and its own durable `NEXUM_DATA_DIR`. Local development uses `NEXUM_HOST_MODE=both` by default.
+Local development defaults to `NEXUM_HOST_MODE=both` and offers a browser-only simulator. A demo-only host without a public network also runs the simulator. Protected-launch writes require the Preprod backend with durable storage. Public discovery can run while that backend is unavailable.
 
 ## Launch workflow
 

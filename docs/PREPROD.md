@@ -49,6 +49,6 @@ Koios can be evaluated later as an independent Preprod read source. Reconcile co
 
 ### Keeping public discovery online while the creator API is offline
 
-On the Live Vercel project, setting the server-only production variable `NEXUM_DISCOVERY_CATALOG` to a JSON array of published Preprod project profiles disables the remote API rewrite. Each entry contains the launch ID, public founder address, published metadata, mint transaction, and optional published vesting terms and output reference. The site verifies sale and vesting state against Demeter on each read. Wallet history and creator writes return HTTP 503 during this mode. The independent exchange and referral ledger continue serving Preprod.
+On the Preprod Demo Vercel project, setting the server-only production variable `NEXUM_DISCOVERY_CATALOG` to a JSON array of published Preprod project profiles disables the remote API rewrite. Each entry contains the launch ID, public founder address, published metadata, mint transaction, and optional published vesting terms and output reference. The site verifies sale and vesting state against Demeter on each read. Wallet history and creator writes return HTTP 503 during this mode. The independent exchange and referral ledger continue serving Preprod.
 
-To reconnect, point `NEXUM_LIVE_API_ORIGIN` at the stable HTTPS origin serving the original database, remove `NEXUM_DISCOVERY_CATALOG` and stage a Live build. Check the catalog, Passport and authenticated Studio routing before promotion.
+To reconnect, point `NEXUM_LIVE_API_ORIGIN` at the stable HTTPS origin serving the original database, remove `NEXUM_DISCOVERY_CATALOG` and stage a Preprod Demo build. Check the catalog, Passport and authenticated Studio routing before promotion.

@@ -21,5 +21,6 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+- [Protected sale](nexum.md) covers NEXUM's issuance, escrow, receipts, payout, refund and vesting rules.
+- [Minswap integration](minswap.md) covers pool authentication, order construction and execution evidence.
+- [Gift card](giftcard.md) describes the scaffold example exercised by the devnet tests.

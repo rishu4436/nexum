@@ -4,6 +4,12 @@ NEXUM is a Cardano app for protected token launches. Buyers can verify launch te
 
 See the [current version](VERSION), [changelog](CHANGELOG.md), and [milestone status](docs/STATUS.md) for project progress and release evidence.
 
+## Team
+
+NEXUM is built by Rishabh ([@rishu4436](https://github.com/rishu4436)), a solo entrant.
+
+NEXUM adds protected sales with enforceable payouts, founder and beneficiary workflows, and first-party checkout and swap widgets. The original gift-card example comes from the scaffold. See the [third-party sources](docs/THIRD_PARTY.md) for the libraries, data and tooling used.
+
 ## Cardano Preprod deployments
 
 The NEXUM Genesis launch (NXG) uses the following deployed scripts on Cardano Preprod, network magic 1.
@@ -141,14 +147,9 @@ just test-integration
 
 ## Networks
 
-The App reads its settings from `frontend/.env.local` and accepts Yaci or Preprod for transaction execution. See the [Preprod checklist](docs/PREPROD.md). The original scaffold examples retain their own configuration.
+For a local Preprod run, use the [frontend setup above](#run-nexum). The frontend reads its provider and network from its own environment. Public Demo runs on Preprod. Live uses separate Mainnet credentials for markets and supported swaps. See the [Preprod checklist](docs/PREPROD.md).
 
-The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project is generated for **preview**:
-
-```bash
-CARDANO_NETWORK=preview
-```
-To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. For a public network, create a matching [Demeter port](https://console.demeter.run) and set its `DEMETER_API_KEY` in `off-chain/.env.local`.
+The standalone scaffold CLI reads the root [connection settings](.env). Its default network is Preview. The Yaci devnet publishes local connection settings there when started.
 
 ### Token discovery and Preprod exchange
 

@@ -8,6 +8,10 @@
 | [ContractsLibrary](https://github.com/input-output-hk/contracts-library) | The Aiken manifest pins 0.1.0. The off-chain manifest pins `@contracts-library/meshjs` 0.2.0 for Settings and linear vesting. |
 | [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) 0.12.0 | Provides the local Cardano chain and indexer for integration tests. |
 | [CoinPaprika](https://api.coinpaprika.com/), [Kraken OHLC](https://docs.kraken.com/api/docs/rest-api/get-ohlc-data/), [DefiLlama](https://defillama.com/) | Supply reference market, candle and yield data. |
+| [Minswap V2](https://github.com/minswap/minswap-dex-v2) | Third-party pool and order protocol used by the swap builder. NEXUM implements its interface, embed, recovery and fee accounting. |
+| [NuFiConnect](https://nufi.gitbook.io/developer-docs/) | Embedded wallet and Google onboarding SDK. External wallets expose CIP-30. |
+| [Demeter](https://demeter.run/docs/blockfrost), [CoinGecko](https://docs.coingecko.com/) | Cardano provider access and Mainnet pool market data, respectively. |
+| [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) | Renders the token charts. The chart component displays attribution. |
 | [AI SDK](https://ai-sdk.dev/) | Classifies optional assistant topics when a gateway key and model are configured. |
 
 Application dependency versions and transitive dependencies are recorded in the npm lockfiles. The [AlwaysTrue hackathon rules](https://alwaystrue.io/terms-hackathon) define competition requirements.
