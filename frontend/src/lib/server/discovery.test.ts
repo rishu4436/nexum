@@ -24,7 +24,7 @@ function hosted(origin:string) {
 const healthy={ok:true,network:"preprod",transactionsEnabled:true,providerConfigured:true};
 const directory={network:"preprod",launches:[{id,network:"preprod"}]};
 const cookie="nexum-session="+"ab".repeat(32);
-const req = new NextRequest("https://example.org/api/launches",{headers:{cookie:cookie+"; secret=other"}});
+const req = new NextRequest("https://example.org/api/launches",{headers:{origin:"https://example.org",cookie:cookie+"; secret=other"}});
 
 it("serves the published Preprod directory and Passport while protecting creator writes",async()=>{
   hosted("https://offline.example");

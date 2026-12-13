@@ -4,7 +4,7 @@ import { z } from "zod";
 import { deserializeAddress, guard, metadata, output, resolveNativeScriptAddress, resolveTxHash,
   spend, TxBuilder, validity, type NativeScript, type TxWallet } from "@meshsdk/core";
 import { addVKeyWitnessesToTransaction, Ed25519PrivateKey, HexBlob, Transaction, TxCBOR, VkeyWitness } from "@meshsdk/core-cst";
-import { BOOST_FEE, RESERVE, budget, entitlement, schedule, totals, type Operation, type Review, type Rules } from "../booster";
+import { BOOST_FEE, RESERVE, budget, entitlement, phaseError, schedule, totals, type Operation, type Review, type Rules } from "../booster";
 import { DAY_MS } from "../alpha";
 import { unitPattern } from "../swap";
 import type { Chain } from "./chain";
@@ -21,15 +21,21 @@ export const proposal=z.object({
   x:z.string().regex(/^[A-Za-z0-9_]{1,15}$/).optional(),
   start:z.number().int().positive(),days:z.number().int().min(1).max(14),
   buys:z.number().int().min(1).max(3), dollars:z.number().int().min(1).max(10000),
+  days2:z.number().int().min(1).max(14).optional(), buys2:z.number().int().min(1).max(3).optional(),
+  dollars2:z.number().int().min(1).max(10000).optional(),
+  separateDays:z.boolean().optional(), separateDays2:z.boolean().optional(),
   alpha:z.number().int().min(0).max(100),
   budgets:z.tuple([z.string().regex(/^[1-9]\d{0,16}$/),z.string().regex(/^[1-9]\d{0,16}$/)])
-}).strict();
+}).strict().superRefine((draft,ctx)=>{
+  const message=phaseError(draft);
+  if(message)ctx.addIssue({code:"custom",message});
+});
 export function enabled(network:string){
   return (network==="preprod" || (network==="mainnet" && process.env.NEXUM_BOOSTER_MAINNET==="enabled"))
     && !!signingSeed();
 }
 function signingSeed(){
-  const secret=process.env.NEXUM_BOOSTER_SEED;
+  const secret=process.env.NEXUM_BOOSTER_SEED?.trim();
   return secret && /^[0-9a-f]{64}$/.test(secret) && secret!==process.env.NEXUM_SWAP_SEAL?.trim()?Buffer.from(secret,"hex"):undefined;
 }
 function secret(){
@@ -54,7 +60,7 @@ export function createRules(chain:Chain,owner:string,draft:z.infer<typeof propos
     throw new HttpError(400,"Choose a whole minute between 10 minutes and 30 days from now.");
   const nonce=randomBytes(24).toString("hex");
   const signer=key(chain.name,nonce).toPublic().hash().hex();
-  const expiry=draft.start+(draft.days*2+31)*DAY_MS;
+  const {expiry}=schedule(draft);
   const refundSlot=chain.slot+Math.ceil((expiry-chain.now)/1000);
   const vault=resolveNativeScriptAddress(lock({owner,signer,refundSlot}),chain.name==="mainnet"?1:0);
   const terms={...draft,network:chain.name,owner,treasury:feeTreasury(chain.name),signer,refundSlot,fee:BOOST_FEE,nonce,vault};
@@ -134,7 +140,7 @@ function precondition(c:Campaign,kind:Operation,address:string,now:number) {
 }
 export async function buildBooster(chain:Chain,wallet:TxWallet,address:string,kind:Operation,r:Rules,c?:Campaign):Promise<Review> {
   const fund=kind==="fund", claim=kind==="claim", recover=kind==="recover";
-  if(chain.name!==r.network || (fund && (r.owner!==address || !enabled(r.network))) ||
+  if(chain.name!==r.network || (fund && (r.owner!==address || r.fee!==BOOST_FEE || !enabled(r.network))) ||
     (recover && chain.slot<r.refundSlot))throw new HttpError(409,"Check the selected wallet, network and campaign time.");
   const amount=fund?budget(r):precondition(required(c),kind,address,chain.now);
   if(!validRules(r) || (!fund && (c!.rules.id!==r.id || !validRules(c!.rules))))

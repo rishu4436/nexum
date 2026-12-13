@@ -1,16 +1,19 @@
 import { describe,it,vi,expect } from "vitest";
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {pubKeyAddress,serializeAddressObj,type TxWallet} from "@meshsdk/core";
 import {Ed25519PrivateKey,HexBlob,Transaction,TxCBOR,VkeyWitness,vkeyWitnessSetFor} from "@meshsdk/core-cst";
 import {MIN} from "../swap";
-import {schedule,type Review} from "../booster";
+import {BOOST_FEE,RESERVE,schedule,type Review} from "../booster";
 import {decryptReview,encryptReview} from "./swap-recovery";
 import {buildBooster,createRules,enabled,lock,observe,proposal,submitBooster} from "./booster-vault";
 import {getCampaign,changeCampaign,required} from "./booster-store";
 import type {Chain} from "./chain";
+import {Crypto} from "@meshsdk/core-cst";
 vi.mock("server-only",()=>({}));
+await Crypto.ready();
 vi.stubEnv("NEXUM_DATA_DIR",mkdtempSync(join(tmpdir(),"nexum-booster-")));
 vi.stubEnv("NEXUM_BOOSTER_SEED","37".repeat(32));
 vi.stubEnv("NEXUM_SWAP_SEAL","13".repeat(32));
@@ -23,12 +26,25 @@ const start=(Math.ceil(Date.now()/60000)+20)*60000;
 const input=proposal.parse({title:"Test rewards",start,asset:MIN,decimals:6,days:7,alpha:0,buys:1,dollars:2,budgets:["40000000","60000000"]});
 const wallet=(addr:string):TxWallet=>({getNetworkId:async()=>0,getChangeAddress:async()=>addr,getUtxos:async()=>[{
   input:{txHash:(addr===owner?"ab":"cd").repeat(32),outputIndex:0},
-  output:{address:addr,amount:[{unit:"lovelace",quantity:"100000000"},...(addr===owner?[{unit:MIN,quantity:"200000000"}]:[])]}
+  output:{address:addr,amount:[{unit:"lovelace",quantity:"200000000"},...(addr===owner?[{unit:MIN,quantity:"200000000"}]:[])]}
 }]});
 function witness(r:Review,key:Ed25519PrivateKey){
   return vkeyWitnessSetFor(r.cbor,[new VkeyWitness(key.toPublic().hex(),key.sign(HexBlob(r.hash)).hex())]);
 }
 describe("Booster escrow",()=>{
+  it("charges the sponsor 100 ADA once and keeps the 3 ADA reserve separate",()=>{
+    expect(BOOST_FEE).toBe("100000000");
+    expect(RESERVE).toBe("3000000");
+    expect(createRules({name:"preprod",slot:100,now:Date.now()} as Chain,owner,input).fee).toBe(BOOST_FEE);
+  });
+  it("binds custom phase lengths to the refund slot and rejects impossible tasks",()=>{
+    const now=Date.now(),slot=100;
+    const custom={...input,days:1,days2:3,buys2:3,dollars2:10,separateDays2:true};
+    for(const invalid of [{days2:2},{buys:2,separateDays:true},{days2:15},{buys2:4},{dollars2:0},{dollars2:10001}])
+      expect(proposal.safeParse({...custom,...invalid}).success).toBe(false);
+    const rules=createRules({name:"preprod",slot,now} as Chain,owner,proposal.parse(custom));
+    expect(rules.refundSlot).toBe(slot+Math.ceil((start+35*86400000-now)/1000));
+  });
   it("keeps Mainnet publication disabled by default",()=>{
     expect(()=>createRules({name:"mainnet"} as Chain,owner,input)).toThrow(/disabled/);
   });
@@ -60,6 +76,9 @@ describe("Booster escrow",()=>{
     const other=createRules(chain,owner,input);
     const fund=await buildBooster(chain,wallet(owner),owner,"fund",r);
     expect(fund.nativeScript).toEqual(lock(r));
+    const outputs=(v:Review)=>Transaction.fromCbor(TxCBOR(v.cbor)).body().outputs().map(o=>o.toCore());
+    expect(outputs(fund).filter(o=>o.address===r.treasury).map(o=>o.value.coins)).toEqual([100000000n]);
+    expect(outputs(fund).find(o=>o.address===r.vault)?.value.coins).toBe(3000000n);
     await expect(submitBooster(chain,fund.receipt,witness(fund,buyer))).rejects.toThrow(/signature/);
     await submitBooster(chain,fund.receipt,witness(fund,sponsor));
     const read=()=>getCampaign("preprod",r.id);
@@ -78,6 +97,17 @@ describe("Booster escrow",()=>{
       current.finalized=chain.now;
       return current;
     });
+    // An older, already funded campaign keeps its original fee and rules digest.
+    const {id:oldId,...historical}=other;
+    historical.fee="5000000";
+    const oldRules={...historical,id:createHash("sha256").update("NEXUM Booster v1\n"+JSON.stringify(historical)).digest("hex")};
+    expect(oldRules.id).not.toBe(oldId);
+    const old=await changeCampaign(oldRules,()=>({...c,rules:oldRules,funding:"ef".repeat(32),ref:{hash:"ef".repeat(32),index:0}}));
+    const oldClaim=await buildBooster(chain,wallet(participant),participant,"claim",oldRules,old);
+    expect(outputs(oldClaim).some(o=>o.address===oldRules.treasury)).toBe(false);
+    await submitBooster(chain,oldClaim.receipt,witness(oldClaim,buyer));
+    const oldPaid=await observe(chain,await getCampaign("preprod",oldRules.id));
+    expect(oldPaid.remaining).toBe("60000000");
     const claim=await buildBooster(chain,wallet(participant),participant,"claim",r,c);
     expect(claim.amount).toBe("40000000");
     const invoice=decryptReview(claim.receipt) as Record<string,unknown>;
@@ -105,6 +135,10 @@ describe("Booster escrow",()=>{
     jump(expiry+1000);
     vi.stubEnv("NEXUM_BOOSTER_SEED",undefined);
     try{
+      const oldRefund=await buildBooster(chain,wallet(owner),owner,"recover",oldRules,oldPaid);
+      expect(outputs(oldRefund).some(o=>o.address===oldRules.treasury)).toBe(false);
+      await submitBooster(chain,oldRefund.receipt,witness(oldRefund,sponsor));
+      expect((await observe(chain,await getCampaign("preprod",oldRules.id))).remaining).toBe("0");
       const recovery=await buildBooster(chain,wallet(owner),owner,"recover",r,claimed);
       await submitBooster(chain,recovery.receipt,witness(recovery,sponsor));
       expect((await observe(chain,await read())).remaining).toBe("0");

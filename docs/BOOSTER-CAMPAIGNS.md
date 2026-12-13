@@ -4,13 +4,15 @@
 
 Open `/boosters` for confirmed campaigns on the current network, `/boosters/new` to fund a campaign and `/boosters/preview` for a wallet-free practice run. Studio and Rewards link to the same workspace. The [settlement specification](../spec/booster.md) defines the trust model and failure states. Practice purchases never reach the exchange ledger. The local simulator stores its custom campaign with the virtual wallet.
 
-The introductory charge is 5 ADA per funded campaign, or 5 test ADA on Preprod. The sponsor also supplies a refundable 3 ADA reserve and both token budgets. No percentage is taken from those rewards. The existing exchange fee is separate. This is a proposed starting price for early projects. Campaign fees do not count as collected until the funding transaction confirms. No public funding was enabled during development.
+The sponsor pays **100 ADA once per new funded campaign** on Mainnet or **100 test ADA (tADA)** on Preprod. The sponsor also supplies both token budgets, a refundable 3 ADA reserve and the network fee. NEXUM takes 0% of the reward pool. The existing exchange fee is separate. Campaign fees count as collected only when the funding transaction confirms. Existing campaigns retain their original terms and incur no new campaign fee on claims or recovery. Practice campaigns remain free.
 
 The funding wallet must hold the assets. Being a sponsor does not prove issuer identity. Each phase lasts 1–14 days. Founders can require 0–100 rolling Alpha Points, 1–3 separate direct purchases per phase, and a minimum USD equivalent per purchase. The second phase requires completing the first. Each phase divides its budget evenly among its qualifiers, rounded down in base units. One payment key can join once and claim once. The initial limit is 500 keys per campaign. This measures wallets, with no guarantee of unique people or net holdings.
 
 Use the verified [direct purchase ledger](SWAP-FEES-AND-POINTS.md). Campaign trade links select Direct. A provider handoff does not establish a fill. Enrollment uses a five-minute signed challenge. Verification uses payment credential, exact token and execution time. A 24-hour delay allows pricing and confirmations. Opening the campaign after the delay advances bounded final checks automatically, including absent wallets. The screen needs to remain open or be revisited until the count completes. Pending, returned, unpriced, out-of-window and rolled-back orders cannot earn an award. The claim window closes 30 days after the scheduled unlock. The sponsor recovers unused funds with their own key after the refund slot.
 
 X profiles are optional links only. No incentive is conditioned on any social interaction under the [X developer policy](https://docs.x.com/developer-terms/policy). Telegram, Discord, liquidity provision and staking are outside this release.
+
+Projects can configure the two phases independently. For example, phase one might require two $5 buys on different UTC dates within three days. Phase two might require one $10 purchase within seven days. Each minimum can range from $1 to $10,000 in whole dollars. A separate-day requirement counts at most one eligible purchase per UTC date within that phase. The practice wallet can advance to the next date without waiting.
 
 ### Deployment conditions
 

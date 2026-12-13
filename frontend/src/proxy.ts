@@ -3,6 +3,8 @@ import { campaignId,designSchema } from "./lib/distribution";
 import { HttpError, readInput } from "./lib/server/request-body";
 import { hostSettings, mainnetMarketsHost } from "./lib/host";
 import { verifiedLaunchBackend } from "./lib/server/launch-backend";
+import { useHostedStudio,withStudio } from "./lib/server/studio-snapshot";
+import { campaignBelongs,designFor,projectForLaunch } from "./lib/server/db";
 import { launchId } from "./lib/domain";
 
 // Only the read-only preview may be framed. Wallet and Studio routes remain first-party.
@@ -33,14 +35,23 @@ export async function proxy(request:NextRequest){
   const id=request.nextUrl.pathname.split("/")[2];
   if(!launchId.safeParse(id).success)return response;
   const backend=await verifiedLaunchBackend(request);
-  if(!backend)return response;
+  if(!backend&&!useHostedStudio())return response;
   const channel=campaignId(request.nextUrl.searchParams.get("campaign")??"");
-  const host=new URL(backend);
-  if(host.protocol!=="https:"||host.username||host.password)return response;
   try {
-    const r=await fetch(new URL("/api/branding/"+id+"?campaign="+channel,host),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(4500)});
-    if(!r.ok)return response;
-    const parsed=designSchema.safeParse((await r.json()).design);
+    let design:unknown;
+    if(backend){
+      const host=new URL(backend);
+      if(host.protocol!=="https:"||host.username||host.password)return response;
+      const r=await fetch(new URL("/api/branding/"+id+"?campaign="+channel,host),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(4500)});
+      if(!r.ok)return response;
+      design=(await r.json()).design;
+    }else{
+      design=await withStudio(async()=>{
+        const project=projectForLaunch(id);
+        return project?.network==="preprod"&&campaignBelongs(project.id,channel)?designFor(project.id,channel):null;
+      });
+    }
+    const parsed=designSchema.safeParse(design);
     if(!parsed.success||!parsed.data.site)return response;
     const origins=new Set([parsed.data.site]);
     for(const entry of (process.env.NEXUM_EMBED_ORIGINS||"http://localhost:4174,http://127.0.0.1:4174").split(",")){

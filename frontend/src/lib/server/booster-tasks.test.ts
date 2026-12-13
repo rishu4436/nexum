@@ -6,20 +6,22 @@ import {pubKeyAddress,serializeAddressObj} from "@meshsdk/core";
 import {Address,Ed25519PrivateKey,signData} from "@meshsdk/core-cst";
 import {DAY_MS,type SwapFill} from "../alpha";
 import {MIN} from "../swap";
-import {entitlement,proofs,schedule,totals,type Rules,type Participants} from "../booster";
+import {BOOST_FEE,entitlement,proofs,schedule,totals,type Rules,type Participants} from "../booster";
 import {challenge,describe,joinCampaign,syncCampaign} from "./booster-tasks";
 import {changeCampaign,getCampaign} from "./booster-store";
 import {updateLedger} from "./alpha-ledger";
 import type {Chain} from "./chain";
 
+import {Crypto} from "@meshsdk/core-cst";
 vi.mock("server-only",()=>({}));
+await Crypto.ready();
 vi.stubEnv("NEXUM_DATA_DIR",mkdtempSync(join(tmpdir(),"nexum-booster-tasks-")));
 vi.stubEnv("NEXUM_SWAP_SEAL","13".repeat(32));
 const now=Date.now();
 const buyer=Ed25519PrivateKey.fromNormalBytes(new Uint8Array(32).fill(8));
 const key=buyer.toPublic().hash().hex(),address=serializeAddressObj(pubKeyAddress(key),0);
 const r:Rules={network:"preprod",id:"11".repeat(32),nonce:"1",refundSlot:0,signer:"signer",owner:"sponsor",vault:"vault",title:"Example",
-  asset:MIN,decimals:6,fee:"5000000",treasury:"treasury",alpha:1,dollars:2,buys:1,days:7,budgets:["4000","6000"],start:now-60000};
+  asset:MIN,decimals:6,fee:BOOST_FEE,treasury:"treasury",alpha:1,dollars:2,buys:1,days:7,budgets:["4000","6000"],start:now-60000};
 const {split,end,unlock}=schedule(r);
 function fill(order:string,time:number,override:Partial<SwapFill>={}):SwapFill{
   return {order,batch:"batch-"+order,time,from:"tADA",ada:"2000000",asset:MIN,usdMicrosPerAda:"1000000",...override};

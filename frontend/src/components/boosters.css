@@ -32,6 +32,10 @@
 .boost-task progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .booster label { display: grid; gap: 7px; min-width: 0; font-size: 14px; }
 .booster input { min-width: 0; width: 100%; }
+.booster fieldset.boost-task { min-width: 0; margin: 0; }
+.booster legend { padding-inline: 6px; font-weight: 600; }
+.booster label.boost-check { display: flex; align-items: center; line-height: 1.45; }
+.booster .boost-check input { width: 17px; height: 17px; flex: none; padding: 0; accent-color: var(--accent); }
 .boost-evidence code,.boost-evidence strong { overflow-wrap: anywhere; white-space: normal; }
 .boost-evidence code { font-size: 12px; }
 .booster .stack,.boost-evidence.stack { gap: 16px; }

@@ -1,5 +1,5 @@
 import {type SwapFill} from "./alpha";
-import {budget, proofs,schedule,view,type Participants,type Rules} from "./booster";
+import {budget, nextUtcDay, phaseTerms, proofs,schedule,view,type Participants,type Rules} from "./booster";
 
 export type DemoBoost={now:number;rules:Rules;members:Participants;fills:SwapFill[];remaining:string;credited:string};
 export function sample(now:number,custom:Partial<Rules>={}):DemoBoost{
@@ -11,14 +11,21 @@ export function sample(now:number,custom:Partial<Rules>={}):DemoBoost{
 export function demoView(s:DemoBoost){
   return view(s.rules,s.members,"practice",s.now,"simulated",s.remaining,s.now>=schedule(s.rules).unlock?s.now:undefined);
 }
-export function advance(previous:DemoBoost,action:"join"|"buy"|"advance"|"claim"){
+export function advance(previous:DemoBoost,action:"join"|"buy"|"nextDay"|"advance"|"claim"){
   const s=structuredClone(previous),r=s.rules,{split,end,unlock,expiry}=schedule(r);
   const p=s.members.practice;
   if(action==="join"&&!p&&s.now>=r.start&&s.now<split)
     s.members.practice={address:"Practice wallet",joined:s.now,alpha:r.alpha,proofs:[[],[]]};
-  else if(action==="buy"&&p&&s.now<end){
-    s.now+=1000;
-    s.fills.push({asset:r.asset,from:"tADA",ada:String(r.dollars*1000000),time:s.now,order:"test-"+s.now,batch:"simulation",usdMicrosPerAda:"1000000"});
+  else if(action==="nextDay"&&p&&s.now<end){
+    const next=nextUtcDay(s.now);
+    if(next<(s.now<split?split:end))s.now=next;
+  }else if(action==="buy"&&p&&s.now<end){
+    const i=s.now<split?0:1;
+    const {dollars,buys,separateDays}=phaseTerms(r,i);
+    if(p.proofs[i].length>=buys || (i===1&&p.proofs[0].length!==phaseTerms(r,0).buys) ||
+       (separateDays&&p.proofs[i].some(v=>nextUtcDay(v.time)===nextUtcDay(s.now))))return s;
+    s.now+=1;
+    s.fills.push({asset:r.asset,from:"tADA",ada:String(dollars*1000000),time:s.now,order:"test-"+s.now,batch:"simulation",usdMicrosPerAda:"1000000"});
     p.proofs=proofs(r,p.joined,s.now,s.fills);
   }else if(action==="advance"&&s.now<unlock)
     s.now=s.now<split?split+1000:unlock+1000;

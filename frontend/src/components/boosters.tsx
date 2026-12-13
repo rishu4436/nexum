@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {ArrowRight,CheckCircle2,ChevronLeft,Clock3,Gift,LockKeyhole,Users} from "lucide-react";
-import {BOOST_FEE,budget,phase,schedule,RESERVE,MAX_WALLETS,type Detail,type Rules,type Review,type Summary} from "@/lib/booster";
+import {BOOST_FEE,budget,nextUtcDay,phase,phaseError,phaseTerms,schedule,RESERVE,MAX_WALLETS,type Detail,type Rules,type Review,type Summary} from "@/lib/booster";
 import {sample,advance,demoView,type DemoBoost} from "@/lib/booster-demo";
 import {assetSymbol} from "@/lib/markets";
 import {displayUnits,MIN,unitPattern} from "@/lib/swap";
@@ -18,7 +18,7 @@ import "./boosters.css";
 
 type Directory={network:string;campaigns:Summary[];enabled:boolean;fee:string};
 type Props={id?:string;onConnect:()=>void};
-type Draft=Pick<Rules,"title"|"asset"|"decimals"|"budgets"|"x"|"alpha"|"days"|"start"|"buys"|"dollars">;
+type Draft=Pick<Rules,"title"|"asset"|"decimals"|"budgets"|"x"|"alpha"|"days"|"start"|"buys"|"dollars"|"days2"|"buys2"|"dollars2"|"separateDays"|"separateDays2">;
 const token=(r:Rules)=>r.asset==="demo-arc"?"ARC":assetSymbol(r.asset);
 const units=(r:Rules,amount:string|bigint)=>formatToken(amount,r.decimals)+" "+token(r)+(r.decimals===null?" (raw units)":"");
 const time=(date:number)=>new Date(date).toISOString().slice(0,16).replace("T"," ")+" UTC";
@@ -29,17 +29,22 @@ async function api<T>(input?:unknown,path=""):Promise<T>{
   if(!res.ok)throw new Error(data.error||"Refresh this campaign and try again.");
   return data;
 }
+function requirements(r:Rules,i:0|1){
+  const {days,buys,dollars,separateDays}=phaseTerms(r,i);
+  return days+(days===1?" day":" days")+" · "+buys+(buys===1?" purchase":" purchases")+" of at least $"+dollars+
+    (buys===1?"":" each")+(separateDays&&buys>1?" on separate UTC days":"");
+}
 function RulesCard({rules:r}:{rules:Rules}){
   const {split,end,unlock,expiry}=schedule(r);
   return <div className="boost-rules stack">
     <div className="boost-title"><TokenLogo asset={r.asset} size={44}/><div><small>{r.network} · {token(r)}</small><h2>{r.title}</h2></div></div>
     <div className="boost-total"><small>Reward pool</small><strong>{units(r,budget(r))}</strong></div>
-    <div className="boost-line"><span>Phase 1</span><b>{units(r,r.budgets[0])}</b></div>
-    <div className="boost-line"><span>Phase 2</span><b>{units(r,r.budgets[1])}</b></div>
     <div className="boost-line"><span>Entry</span><b>{r.alpha?r.alpha+" Alpha Points":"Open to all wallets"}</b></div>
-    <div className="boost-line"><span>Each phase</span><b>{r.buys} × ${r.dollars} minimum</b></div>
-    <div><small>Phase 1 opens</small><p>{time(r.start)}</p></div>
-    <div><small>Phase 2 runs</small><p>{time(split)} – {time(end)}</p></div>
+    {([0,1] as const).map(i=><div key={i}>
+      <div className="boost-line"><span>Phase {i+1}</span><b>{units(r,r.budgets[i])}</b></div>
+      <p>{requirements(r,i)}</p>
+      <small>{time(i?split:r.start)} – {time(i?end:split)}</small>
+    </div>)}
     <div><small>Claim window</small><p>{time(unlock)} – {time(expiry)}</p></div>
     <small>Each phase splits its budget equally among qualifying wallets. Round down to whole base units. Unused and unclaimed tokens return to the sponsor.</small>
   </div>;
@@ -59,7 +64,7 @@ function DirectoryPage({data,demo}:{data?:Directory;demo:boolean}){
       <Link className="panel stack boost-tile" key={r.id} href={"/boosters/"+r.id}>
         <div className="boost-line"><TokenLogo asset={r.asset} size={40}/><b>{phase(r,now)}</b></div>
         <h2>{r.title}</h2><div className="boost-total"><small>Reward pool</small><strong>{units(r,budget(r))}</strong></div>
-        <div className="boost-line"><span>{r.alpha?r.alpha+" Alpha":"Open entry"}</span><span>{r.days*2} days</span></div>
+        <div className="boost-line"><span>{r.alpha?r.alpha+" Alpha":"Open entry"}</span><span>{phaseTerms(r,0).days+phaseTerms(r,1).days} days</span></div>
         <span>See tasks →</span></Link>)}</section>
     {data&&!visible.length&&<section className="panel boost-empty"><Gift size={29}/><h2>{list.length?"No campaigns in this phase":"No funded campaigns yet"}</h2>
       <p>{demo?"Use the practice campaign to walk through both phases.":data.enabled?"Be the first to sponsor a verified purchase campaign.":"New funding is currently closed on this network."}</p></section>}
@@ -85,7 +90,11 @@ function Composer({data,busy,review,demo,onDemo}:{data?:Directory;busy:boolean;r
     if(!a||!b)return setError("Enter a positive budget for each phase using the displayed token precision.");
     const draft:Draft={title:String(f.get("title")).trim(),asset,decimals,budgets:[String(a),String(b)],
       start:demo?Date.now()-60000:Date.parse(start+"Z"),days:number("days"),alpha:number("alpha"),buys:number("buys"),
-      dollars:number("dollars"),x:String(f.get("x")||"").trim().replace(/^@/,"")||undefined};
+      dollars:number("dollars"),days2:number("days2"),buys2:number("buys2"),dollars2:number("dollars2"),
+      separateDays:f.has("separateDays"),separateDays2:f.has("separateDays2"),
+      x:String(f.get("x")||"").trim().replace(/^@/,"")||undefined};
+    const issue=phaseError(draft);
+    if(issue)return setError(issue);
     if(demo)onDemo(draft);
     else review(draft);
   }
@@ -102,12 +111,19 @@ function Composer({data,busy,review,demo,onDemo}:{data?:Directory;busy:boolean;r
         </section>
         <section className="panel stack"><h2>Entry and tasks</h2>
           {!demo&&<label>Start time · UTC<input required type="datetime-local" value={start} onChange={e=>setStart(e.target.value)}/><small>Allow 10 minutes to 30 days for funding.</small></label>}
-          <div className="boost-fields">
-            <label>Days per phase<input type="number" name="days" min={1} max={14} defaultValue={7} required/></label>
-            <label>Alpha Points to join<input type="number" name="alpha" min={0} max={100} defaultValue={0} required/></label>
-            <label>Buys per phase<input type="number" name="buys" min={1} max={3} defaultValue={1} required/></label>
-            <label>Minimum USD per buy<input type="number" name="dollars" min={1} max={10000} defaultValue={2} required/></label>
-          </div>
+          <label>Alpha Points to join<input type="number" name="alpha" min={0} max={100} defaultValue={0} required/></label>
+          {["","2"].map((suffix,i)=>{
+            const label="Phase "+(i+1);
+            return <fieldset key={label} className="boost-task">
+              <legend>{label}</legend>
+              <div className="boost-fields">
+                <label>Days<input aria-label={label+" days"} type="number" name={"days"+suffix} min={1} max={14} defaultValue={7} required/></label>
+                <label>Purchases<input aria-label={label+" purchases"} type="number" name={"buys"+suffix} min={1} max={3} defaultValue={1} required/></label>
+              </div>
+              <label>Minimum USD per purchase<input aria-label={label+" minimum USD per purchase"} type="number" name={"dollars"+suffix} min={1} max={10000} defaultValue={2} required/></label>
+              <label className="boost-check"><input aria-label={label+" separate UTC days"} type="checkbox" name={"separateDays"+suffix}/>Require purchases on separate UTC days</label>
+            </fieldset>;
+          })}
           <small>Up to {MAX_WALLETS} wallets. Entry checks the last 15 UTC days without spending points. Phase 2 requires phase 1 completion.</small>
         </section>
       </div>
@@ -117,7 +133,7 @@ function Composer({data,busy,review,demo,onDemo}:{data?:Directory;busy:boolean;r
         <label>Phase 2 · {symbol}<input required inputMode="decimal" value={second} onChange={e=>setSecond(e.target.value)}/></label>
         <div className="boost-line"><span>Fixed campaign fee</span><b>{demo?"Free practice":displayUnits(data?.fee??BOOST_FEE)+" "+coin}</b></div>
         {!demo&&<div className="boost-line"><span>Refundable reserve</span><b>{displayUnits(RESERVE)} {coin}</b></div>}
-        <small>NEXUM takes 0% of the reward pool. Allow one day for reconciliation, then 30 days for claims.</small>
+        <small>{!demo&&"The sponsor pays the campaign fee once at funding. "}NEXUM takes 0% of the reward pool. Allow one day for reconciliation, then 30 days for claims.</small>
         {!demo&&<small>Funding locks both budgets. The NEXUM signer controls the vault until expiry. The sponsor can then recover the remainder.</small>}
         <ErrorNotice message={error}/>
         {!demo&&data&&!data.enabled&&<p role="status">Funding is closed on this network. You can still plan your campaign here.</p>}
@@ -126,7 +142,7 @@ function Composer({data,busy,review,demo,onDemo}:{data?:Directory;busy:boolean;r
       </section>
     </form></>;
 }
-type Action="join"|"buy"|"advance"|"claim"|"recover"|"sync"|"retry"|"reset";
+type Action="join"|"buy"|"nextDay"|"advance"|"claim"|"recover"|"sync"|"retry"|"reset";
 function Campaign({data:d,busy,act,address}:{data:Detail;busy:boolean;act:(a:Action)=>void;address?:string}){
   const r=d.rules,preview=r.network==="demo",p=d.mine,{split,end,unlock,expiry}=schedule(r);
   const canJoin=d.now>=r.start&&d.now<split,canClaim=d.now>=unlock&&d.now<expiry;
@@ -146,18 +162,26 @@ function Campaign({data:d,busy,act,address}:{data:Detail;busy:boolean;act:(a:Act
         {!d.pending&&!d.funding&&<div className="notice">This funding transaction expired. Start a new campaign to retry.</div>}
         <section className="panel stack"><div className="boost-head"><h2>Your tasks</h2>
           {p?<span className="boost-state">Joined · {p.alpha} Alpha at entry</span>:<span>{r.alpha} Alpha required</span>}</div>
-          <p>Each phase requires {r.buys} {r.buys===1?"purchase":"purchases"} of at least ${r.dollars} each. Use a direct NEXUM swap after joining. External trades don’t count.</p>
+          <p>{preview?"Practice date · "+time(d.now):"Use a direct NEXUM swap after joining. External trades don’t count."} Complete phase 1 to qualify for phase 2.</p>
           {([0,1] as const).map(i=>{
-            const done=p?.proofs[i].length??0,valid=!i||p?.proofs[0].length===r.buys;
+            const {buys,separateDays}=phaseTerms(r,i);
+            const done=p?.proofs[i].length??0,valid=!i||p?.proofs[0].length===phaseTerms(r,0).buys;
             const active=i?d.now>=split&&d.now<end:canJoin;
+            const next=nextUtcDay(d.now),hasDay=next<(i?end:split);
+            const usedToday=separateDays&&p?.proofs[i].some(proof=>nextUtcDay(proof.time)===next);
             return <div className="boost-task" key={i}>
               <div className="boost-line"><h3>{i?"2 · Return and buy again":"1 · Make your first purchase"}</h3>
-                {done===r.buys?<CheckCircle2 aria-label="Verified" size={20}/>:valid?<Clock3 size={18}/>:<LockKeyhole size={18}/>}</div>
+                {done===buys?<CheckCircle2 aria-label="Verified" size={20}/>:valid?<Clock3 size={18}/>:<LockKeyhole size={18}/>}</div>
+              <b>{requirements(r,i)}</b>
               <p>{units(r,r.budgets[i])} shared · {d.counts[i]} qualified</p>
               <small>{time(i?split:r.start)} – {time(i?end:split)}</small>
-              <progress value={done} max={r.buys} aria-label={"Phase "+(i+1)+" purchases"}/>
-              <div className="boost-line"><b>{done} / {r.buys} verified</b>
-                {p&&active&&valid&&done<r.buys&&(preview?<button className="button primary" onClick={()=>act("buy")}>Simulate purchase</button>:
+              <progress value={done} max={buys} aria-label={"Phase "+(i+1)+" purchases"}/>
+              <div className="boost-line"><b>{done} / {buys} verified</b>
+                {p&&active&&valid&&done<buys&&(usedToday?
+                  !hasDay?<small>No further UTC day remains in this phase.</small>:
+                  preview?<button className="button secondary" onClick={()=>act("nextDay")}>Next UTC day</button>:
+                  <small>Next purchase from {time(next)}</small>:
+                  preview?<button className="button primary" onClick={()=>act("buy")}>Simulate purchase</button>:
                   <Link className="button primary" href={"/trade?asset="+r.asset+"&booster="+r.id}>Buy {token(r)} <ArrowRight size={15}/></Link>)}</div>
               {!preview&&p?.proofs[i].map(v=><Explorer key={v.order} tx={v.batch} network={r.network}/>)}
             </div>;
@@ -205,12 +229,13 @@ function Approval({review:v,busy,approve,close}:{review:Review;busy:boolean;appr
       <small>{r.network} · Asset ID</small><code>{r.asset}</code>
       <div className="boost-line"><span>{fund?"Lock":"Receive"}</span><b>{units(r,v.amount)}</b></div>
       <small>{fund?"Reward vault":"Recipient"}</small><code>{v.recipient}</code>
-      {fund&&<><div className="boost-line"><span>Fixed fee</span><b>{displayUnits(r.fee)} {ada(r)}</b></div>
+      {fund&&<><div className="boost-line"><span>One-time campaign fee</span><b>{displayUnits(r.fee)} {ada(r)}</b></div>
         <code>{r.treasury}</code><p>Refundable reserve · {displayUnits(RESERVE)} {ada(r)}</p>
         <a className="source" download={"booster-"+r.id+".json"} href={"data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify({rules:r,nativeScript:v.nativeScript,transaction:v.hash},null,2))}>Save recovery script and campaign ID</a>
-        <small>Terms are final. The NEXUM signing service controls distribution until expiry. The sponsor can then recover unused tokens.</small></>}
+        <small>NEXUM takes 0% of the reward pool. Terms are final. The NEXUM signing service controls distribution until expiry. The sponsor can then recover unused tokens.</small></>}
       {v.action==="claim"&&<small>2 {ada(r)} go to your own address with the tokens. This amount stays in your wallet.</small>}
       <div className="boost-line"><span>Network fee</span><b>{displayUnits(v.networkFee)} {ada(r)}</b></div>
+      {fund&&<div className="boost-line"><span>Total including reserve and network fee</span><b>{displayUnits(BigInt(r.fee)+BigInt(RESERVE)+BigInt(v.networkFee))} {ada(r)}</b></div>}
       <small>Transaction hash</small><code>{v.hash}</code>
       <button disabled={busy} className="button primary" onClick={approve}>{busy?"Waiting for wallet…":"Sign in wallet"}</button>
       <button disabled={busy} className="button secondary" onClick={close}>Cancel</button>
@@ -297,8 +322,8 @@ export function Boosters({id,onConnect}:Props){
       await wallet.validate();
       const review=await api<Review>({action,draft,id,wallet:{address,network:wallet.network,utxos:await wallet.getUtxos()}});
       if(review.action!==action||review.rules.network!==wallet.network||
-        (action==="fund"?(review.rules.owner!==address||review.rules.fee!==BOOST_FEE||review.rules.asset!==draft?.asset||
-          String(review.rules.budgets)!==String(draft?.budgets)):review.rules.id!==id||review.recipient!==address))
+        (action==="fund"?(review.rules.owner!==address||review.rules.fee!==BOOST_FEE||!draft||
+          Object.entries(draft).some(([key,value])=>JSON.stringify(review.rules[key as keyof Draft])!==JSON.stringify(value))):review.rules.id!==id||review.recipient!==address))
         throw new Error("Refresh the campaign and review the payment again.");
       setApproval({review,wallet});
     });
@@ -327,7 +352,7 @@ export function Boosters({id,onConnect}:Props){
   function act(action:Action){
     if(preview&&practice){
       if(action==="reset")updateDemo(sample(Date.now()));
-      else if(action==="join"||action==="buy"||action==="advance"||action==="claim")updateDemo(advance(practice,action));
+      else if(action==="join"||action==="buy"||action==="nextDay"||action==="advance"||action==="claim")updateDemo(advance(practice,action));
       return;
     }
     if(action==="claim"||action==="recover"){void prepare(action);return;}

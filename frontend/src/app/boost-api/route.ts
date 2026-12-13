@@ -1,4 +1,5 @@
 import type {NextRequest} from "next/server";
+import {Crypto} from "@meshsdk/core-cst";
 import {z} from "zod";
 import {configuredNetwork,getChain,verifiedWallet} from "@/lib/server/chain";
 import {hostSettings,mainnetMarketsHost} from "@/lib/host";
@@ -61,6 +62,7 @@ export async function POST(request:NextRequest){
     const name=network(request);
     if(hostSettings().readOnly)throw new HttpError(403,"This host is read only.");
     const body=actions.parse(await readInput(request));
+    await Crypto.ready();
     if(body.action==="fund"&&!enabled(name))throw new HttpError(403,"New campaign funding is disabled on this network.");
     const chain=await getChain(true);
     if(body.action==="submit")return json(await submitBooster(chain,body.receipt,body.witnesses));

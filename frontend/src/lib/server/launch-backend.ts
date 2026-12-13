@@ -1,4 +1,5 @@
 import "server-only";
+import {useHostedStudio} from "./studio-snapshot";
 import { NextResponse, type NextRequest } from "next/server";
 import { hostSettings, mainnetMarketsHost } from "../host";
 import { creatorUnavailable, publishedCatalog } from "./discovery";
@@ -6,6 +7,7 @@ import { HttpError } from "./request-body";
 
 // Hosted frontends must never fall through to a new local project database.
 export function needsLaunchBackend() {
+  if(useHostedStudio())return false;
   const host = hostSettings();
   return host.mode === "live" && !mainnetMarketsHost() &&
     Boolean(host.preprodDemo || process.env.NEXUM_DISCOVERY_CATALOG || process.env.NEXUM_LIVE_API_ORIGIN?.trim() || process.env.VERCEL === "1");

@@ -1,4 +1,5 @@
 import "server-only";
+import {studioConnection,useHostedStudio} from "./studio-snapshot";
 import type { Design, Totals } from "../distribution";
 
 import { mkdirSync } from "node:fs";
@@ -12,6 +13,9 @@ import type { ChainName, Position, ProjectDescription, SaleTerms, VestingTerms }
 let connection: DatabaseSync | undefined;
 
 function db() {
+  const hosted=studioConnection();
+  if(hosted)return hosted;
+  if(useHostedStudio())throw new Error("Missing Studio database scope");
   if (connection) return connection;
   const configured = process.env.NEXUM_DATA_DIR?.trim();
   const directory = configured ? resolve(/* turbopackIgnore: true */ configured) : resolve(process.cwd(), ".nexum");

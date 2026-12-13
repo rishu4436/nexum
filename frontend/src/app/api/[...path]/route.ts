@@ -1,4 +1,6 @@
 import { type NextRequest } from "next/server";
+import {Crypto} from "@meshsdk/core-cst";
+import {withStudio} from "@/lib/server/studio-snapshot";
 import { deserializeAddress } from "@meshsdk/core";
 import { checkSignature, Ed25519PublicKey, getPublicKeyFromCoseKey } from "@meshsdk/core-cst";
 import { z } from "zod";
@@ -27,13 +29,19 @@ import { readPool } from "@/lib/server/minswap";
 type Context = { params: Promise<{ path: string[] }> };
 
 export async function GET(request: NextRequest, context: Context) {
+  const [route]=(await context.params).path;
+  if(["assets","market","ready","swaps"].includes(route))return read(request,context);
+  try{return await withStudio(()=>read(request,context),()=>read(request,context,true));}catch(error){return failure(error);}
+}
+
+async function read(request: NextRequest, context: Context,offline=false) {
   try {
     const { path } = await context.params;
     const [route, id, section] = path;
     const host = hostSettings();
     const network = configuredNetwork();
     if (host.mainnet || network === "mainnet") throw new HttpError(403, "Protected launches use a test network.");
-    const detached = needsLaunchBackend();
+    const detached = offline || needsLaunchBackend();
     if (host.mode === "demo") {
       if (route === "health") return json({ ok: true, network: "demo", providerConfigured: false, transactionsEnabled: false });
       throw new HttpError(403, "The Demo site uses simulated data.");
@@ -177,6 +185,13 @@ const signatureInput = z.object({ id: hash, key: z.string().regex(/^(?:[0-9a-f]{
 const campaignInput = z.object({ name: z.string().trim().min(2).max(70), channel: z.string().trim().min(2).max(40), starts: z.number().int().nonnegative(), ends: z.number().int().positive(), points: z.number().int().min(0).max(1000) }).refine((item) => item.starts < item.ends, "Campaign end must be after its start");
 
 export async function POST(request: NextRequest, context: Context) {
+  try{
+    ensureSameOrigin(request);
+    return await withStudio(()=>write(request,context));
+  }catch(error){return failure(error);}
+}
+
+async function write(request: NextRequest, context: Context) {
   try {
     const host = hostSettings();
     const { path } = await context.params;
@@ -206,6 +221,7 @@ export async function POST(request: NextRequest, context: Context) {
         return json(challenge(address, network, originFor(request)));
       }
       if (id === "verify") {
+        await Crypto.ready();
         const proof = signatureInput.parse(input);
         const entry = consumeChallenge(proof.id);
         if (!entry || entry.network !== configuredNetwork()) throw new HttpError(401, "Wallet challenge expired. Request a new one.");

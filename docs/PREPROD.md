@@ -47,6 +47,16 @@ Authorized Preprod reads verified network magic 1, the current chain tip, protoc
 
 Koios can be evaluated later as an independent Preprod read source. Reconcile conflicting results before using either provider to release a signed intent. The current app uses Demeter for public reads and submission. [Cardano Koios documentation](https://developers.cardano.org/docs/get-started/koios/)
 
+### Hosted Studio on Preprod
+
+The demo uses `NEXUM_STUDIO_STORAGE=private-blob` with the demo project's private store. Both network settings must select Preprod. Use one active writer for the launch database. Keep the prior service offline while this copy is active. To switch back, migrate the latest data before routing requests.
+
+The one-time import in `frontend/scripts/restore-preprod.mjs` checks the expected store, copies the original SQLite database, removes sessions, challenges and the separate exchange ledger, then verifies the compressed snapshot on readback. It requires `NEXUM_EXPECT_STORE` and an explicit `--initialize` for the first upload. Never overwrite a live database with a historical copy.
+
+Each request uses a temporary local copy of the private snapshot. Writes require a matching storage version. A conflict requires refreshing, and a signed transaction reservation is persisted before submission. A missing snapshot never creates an empty launch database. This setup is intended for low-volume Preprod use.
+
+Run `node frontend/scripts/check-hosted-studio.mjs` from the repository root after a demo release. It checks the original Genesis mint and Passport, signs a challenge with a disposable empty payment key, verifies the Studio session and signs out. No funds are involved.
+
 ### Keeping public discovery online while the creator API is offline
 
 The opt-in `src/lib/server/launch-restore.test.ts` reads only published rows from the original Preprod database in `NEXUM_DATA_DIR`. Run it with `NEXUM_CHECK_CATALOG=1` from the frontend. It recreates those public profiles in temporary storage, verifies the authenticated launch and Passport against Preprod, and checks that an anonymous Studio request returns HTTP 401. It does not restore a public connection or migrate sessions. Check the backend's `NEXUM_APP_ORIGIN` against the Preprod frontend origin before use. A Mainnet frontend hostname there will cause the Preprod wallet challenge to fail.

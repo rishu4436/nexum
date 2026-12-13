@@ -4,6 +4,7 @@ import { hostSettings } from "@/lib/host";
 import { needsLaunchBackend, verifiedLaunchBackend } from "@/lib/server/launch-backend";
 import { configuredNetwork } from "@/lib/server/chain";
 import { readSession } from "@/lib/server/db";
+import {withStudio} from "@/lib/server/studio-snapshot";
 import { ensureSameOrigin, failure, HttpError, json, rateLimit, readInput } from "@/lib/server/http";
 import { normaliseLogo, storeLogo } from "@/lib/server/logos";
 import { z } from "zod";
@@ -27,7 +28,7 @@ export async function POST(request:NextRequest){
     if(hostSettings().readOnly || hostSettings().mode==="demo")throw new HttpError(403,"Demo logos stay in your browser.");
     ensureSameOrigin(request);
     rateLimit(request,"studio-logos",12);
-    if(!await founder(request))throw new HttpError(401,"Verify your founder wallet in Studio before uploading.");
+    if(!await withStudio(()=>founder(request)))throw new HttpError(401,"Verify your founder wallet in Studio before uploading.");
     const {image,wallpaper}=z.object({wallpaper:z.boolean().optional(),image:z.string().max(490000).regex(/^data:image\/(?:png|webp);base64,[A-Za-z0-9+/]+=*$/)}).parse(await readInput(request));
     const bytes=await normaliseLogo(Buffer.from(image.slice(image.indexOf(",")+1),"base64"),wallpaper).catch(()=>{throw new HttpError(400,"Invalid token logo.");});
     return json({id:await storeLogo(bytes)},201);

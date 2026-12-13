@@ -1,4 +1,5 @@
 import "server-only";
+import {checkpointStudio} from "./studio-snapshot";
 
 import { TxBuilder, addWitnesses, deserializeAddress, resolveTxHash, type BuiltTx, type UTxO } from "@meshsdk/core";
 import { Ed25519PublicKey, Ed25519Signature, HexBlob, Transaction, TransactionWitnessSet, TxCBOR } from "@meshsdk/core-cst";
@@ -291,6 +292,7 @@ export async function retryTransaction(intent: Intent) {
 async function deliver(chain: Chain, intent: Intent, signed?: string) {
   const lease = acquireSubmission(intent.id, signed);
   if (!lease) return observationState(intentById(intent.id) ?? intent, chain.slot);
+  await checkpointStudio();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const submitted = await Promise.race([chain.provider.submitTx(lease.signed), new Promise<never>((_, reject) => {
