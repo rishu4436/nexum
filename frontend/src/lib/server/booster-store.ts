@@ -1,4 +1,5 @@
 import "server-only";
+import {blobVersion} from "./blob-version";
 import { get, put } from "@vercel/blob";
 import { localExchangeLedger,saveLocalExchangeLedger } from "./db";
 import { HttpError } from "./http";
@@ -23,7 +24,7 @@ async function load<T>(key:string):Promise<{data?:T;etag?:string}> {
   const res=await get(key,{access:"private",useCache:false});
   if(!res)return {};
   if(res.statusCode!==200)throw new HttpError(503,"Booster storage is unavailable.");
-  return {data:await new Response(res.stream).json(),etag:res.blob.etag};
+  return {data:await new Response(res.stream).json(),etag:blobVersion(res.blob.etag)};
 }
 // Mutations run again on a lost compare-and-swap. No signing, provider reads or submission in callbacks.
 async function write<T>(key:string,change:(previous?:T)=>T):Promise<T> {

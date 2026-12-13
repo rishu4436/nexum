@@ -1,4 +1,5 @@
 import "server-only";
+import {blobVersion} from "./blob-version";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync,readFileSync,writeFileSync,rmSync } from "node:fs";
@@ -28,7 +29,7 @@ export async function withStudio<T>(handler:()=>Promise<T>,offline?:()=>Promise<
     if(offline)return offline();
     throw unavailable();
   }
-  let etag=blob.blob.etag;
+  let etag=blobVersion(blob.blob.etag);
   const folder=mkdtempSync(join(tmpdir(),"nexum-studio-"));
   const path=join(folder,"studio.sqlite");
   let database:DatabaseSync|undefined;

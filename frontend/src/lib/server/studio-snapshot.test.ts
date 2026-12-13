@@ -25,12 +25,12 @@ it("uses isolated handles and conditional writes, persisting submission intent b
   db.close();
   let bytes=gzipSync(readFileSync(file)),version=1;
   rmSync(dir,{recursive:true,force:true});
-  vi.mocked(get).mockImplementation(async()=>({statusCode:200,stream:new Response(new Uint8Array(bytes)).body,blob:{etag:String(version)}} as Awaited<ReturnType<typeof get>>));
+  vi.mocked(get).mockImplementation(async()=>({statusCode:200,stream:new Response(new Uint8Array(bytes)).body,blob:{etag:'W/"'+version+'"'}} as Awaited<ReturnType<typeof get>>));
   vi.mocked(put).mockImplementation(async(_name,data,opts)=>{
-    if(opts?.ifMatch!==String(version))throw new Error("Precondition failed");
+    if(opts?.ifMatch!=='"'+version+'"')throw new Error("Precondition failed");
     expect(opts.access).toBe("private");
     bytes=Buffer.from(data as Buffer);
-    return {etag:String(++version)} as Awaited<ReturnType<typeof put>>;
+    return {etag:'"'+(++version)+'"'} as Awaited<ReturnType<typeof put>>;
   });
   const write=()=>studioConnection()!.exec("INSERT INTO projects VALUES('new','preprod',1)");
   const read=()=>Number(studioConnection()!.prepare("SELECT COUNT(*) AS n FROM projects").get()!.n);

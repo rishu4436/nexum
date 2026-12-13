@@ -1,4 +1,5 @@
 import "server-only";
+import {blobVersion} from "./blob-version";
 import { createHash } from "node:crypto";
 import { get, put } from "@vercel/blob";
 import { Transaction, TxCBOR } from "@meshsdk/core-cst";
@@ -45,7 +46,7 @@ async function load(owner:string) {
   const result=await get(key(owner),{access:"private",useCache:false});
   if (!result) return {state:emptyLedger(),etag:undefined};
   if (result.statusCode!==200) throw new HttpError(503,"Retry reading your exchange account.");
-  return {state:await new Response(result.stream).json() as Ledger,etag:result.blob.etag};
+  return {state:await new Response(result.stream).json() as Ledger,etag:blobVersion(result.blob.etag)};
 }
 
 // Conditional writes serialize concurrent tabs and prevent two payments of the same balance.
