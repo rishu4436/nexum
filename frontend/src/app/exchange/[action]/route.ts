@@ -1,7 +1,8 @@
 import { type NextRequest } from "next/server";
 import { z } from "zod";
-import { rewardsAccount, balanceOf, reconcile, registerOrder } from "@/lib/server/alpha-ledger";
+import { rewardsAccount, reconcile, registerOrder } from "@/lib/server/alpha-ledger";
 import { feeTreasury, payInvoice, retryPayment, reviewPayment } from "@/lib/server/fee-payment";
+import { checkCreatorCapacity, creatorFor, feePlan } from "@/lib/server/creator-fees";
 import { SETTLEMENT_MIN } from "@/lib/alpha";
 import { paymentAddress } from "@/lib/domain";
 import { mainnetMarketsHost, hostSettings } from "@/lib/host";
@@ -81,10 +82,14 @@ export async function POST(request:NextRequest,context:Context) {
       if(z.object({feeVersion:z.literal(1)}).safeParse(body).success===false)
         throw new HttpError(409,"Refresh Trade to review the 0.1% platform fee on fills.");
       const account=await reconcile(await getChain(true),input.wallet.address);
-      if(balanceOf(account).owed>=SETTLEMENT_MIN)
+      if(feePlan(account).amount>=SETTLEMENT_MIN)
         throw new HttpError(409,"Settle your accrued swap fees in Rewards before reviewing another order.");
       const {inviter}=z.object({inviter:z.string().regex(/^[0-9a-f]{56}$/).optional()}).parse(body);
-      return json(await prepareTransaction(input,undefined,order=>seal({...order,inviter})));
+      const link=z.object({creator:z.string().max(120).optional()}).parse(body);
+      const creator=creatorFor(link.creator,input.wallet.address,feeTreasury(configuredNetwork()));
+      checkCreatorCapacity(account,creator);
+      const review=await prepareTransaction(input,undefined,order=>seal({...order,inviter,creator}));
+      return json({...review,creator});
     }
     const {receipt,witnesses}=z.object({receipt:z.string().min(40).max(150000),witnesses:z.string().regex(/^(?:[a-f0-9]{2})+$/).max(24000).optional()}).parse(body);
     const order=unseal(receipt);

@@ -23,6 +23,12 @@ For ADA purchases, compare expected token output divided by ADA input plus nonre
 
 Pool trading fees already affect output. Returnable deposits affect the wallet balance required but stay out of the score. Network costs, including any separate fee settlement transaction, depend on the final transaction. They are excluded for every route. The ranking is an estimate and does not promise savings or a fill. Recheck the final amount, slippage, fees and asset ID before signing.
 
+## Creator Magic Links
+
+The repository supports `/trade?asset=<full-asset-id>&creator=<payment-address>`. In Trade, a connected wallet can opt in under **Share**. The URL and QR code make the address public. Check the address before signing or choose **Remove creator**. The link applies only while the selected token matches the full asset ID.
+
+Auto still ranks routes by the same costs. An external route can win and earns no creator fee. Only eligible verified Direct buys and sells can share the existing 0.1% fee. When the trader settles, the creator receives half of the eligible balance, rounded down to whole lovelace. The [fee guide](SWAP-FEES-AND-POINTS.md#creator-magic-links) covers thresholds, exclusions and separate referral points. Hosted creator-link support is unverified, and no funded Mainnet creator payout has been tested.
+
 ## Review and receipts
 
 Direct keeps the existing wallet review, order submission and fill verification. Reviewing an external winner reruns the comparison. The link appears only if a fresh estimate from the same provider still wins. The provider opens on its own origin and computes its own terms. Pair and amount hints can be ignored by the external site. No external quote, provider transaction or signature enters NEXUM's order builder. External trades have no NEXUM receipt, points or Booster credit.

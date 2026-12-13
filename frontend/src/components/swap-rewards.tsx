@@ -10,7 +10,7 @@ import { walletMessage, type WalletSession } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
 import { ErrorNotice, Explorer, Modal } from "./ui";
 
-type Invoice = { hash:string; receipt:string; cbor:string; amount:string; treasury:string; networkFee:string };
+type Invoice = { split?:{address:string;gross:string;share:string}; hash:string; receipt:string; cbor:string; amount:string; treasury:string; networkFee:string };
 export function SwapRewards({onConnect}:{onConnect:()=>void}) {
   const app=useApp();
   const [version,refresh]=useState(0);
@@ -51,6 +51,7 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
     try{await task();}catch(e){setError(walletMessage(e));}finally{setBusy(false);refresh(v=>v+1);}
   }
   const due=BigInt(account?.owed??0);
+  const payable=BigInt(account?.payable??due);
   const progress=summary?.next?Math.min(100,Number(BigInt(summary.today.volume)*100n/BigInt(summary.next))):summary?100:0;
   return <><section className="panel stack" aria-label="NEXUM Points">
     <div><small>{app.demo?"Simulation":network+" referral campaign"}</small><h2>NEXUM Points</h2></div>
@@ -84,23 +85,35 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
     <section className="soft-panel stack"><h3>Swap fee statement</h3>
       <div className="row between wrap"><span>{app.demo?"Virtual fees paid":"Accrued platform fees"}</span>
         <strong>{app.demo?displayUnits(app.demo.simulatedFees??"0")+" "+ada:account?displayUnits(due)+" "+ada:"—"}</strong></div>
-      {account&&<div className="row between"><span>Paid to NEXUM</span><b>{displayUnits(account.paid)} {ada}</b></div>}
-      <small>{app.demo?"Demo deducts 0.1% in virtual ADA on each completed swap.":"Each verified fill accrues 0.1% of the ADA bought or sold. At 2 "+ada+", settle the balance before your next order. Your wallet approves the exact payment and network fee."}</small>
+      {account&&<div className="row between"><span>Total fees paid</span><b>{displayUnits(account.paid)} {ada}</b></div>}
+      <small>{app.demo?"Demo deducts 0.1% in virtual ADA on each completed swap.":"Each verified fill accrues 0.1% of the ADA bought or sold. Settle from 2 "+ada+" per creator or separately for ordinary swaps. Your wallet approves the exact payment and network fee."}</small>
+      {!!account?.creatorCount&&<details className="stack"><summary>Creator-linked fees</summary>
+        <small>Each balance includes both shares. At settlement the largest eligible creator balance splits 50/50, rounded down for the creator. Ordinary fees go to NEXUM. Smaller balances carry forward.</small>
+        <strong>{account.creatorCount} open creator balance(s)</strong>
+        <small>{payable>=SETTLEMENT_MIN?"Ready to settle: "+displayUnits(payable)+" "+ada:"No balance has reached the settlement minimum yet."}</small>
+      </details>}
       {account?.pendingOrders? <small>{account.pendingOrders} order(s) awaiting final chain evidence.</small>:null}
       {account?.paymentHash?<div className="row wrap"><span>Payment pending</span><Explorer tx={account.paymentHash} network={app.network}/>
         <button className="button secondary" disabled={busy} onClick={()=>void perform(async()=>{await api("exchange/fee-retry",{address});})}>Check or resend original payment</button></div>:
-      active&&due>=SETTLEMENT_MIN&&<button className="button primary" disabled={busy} onClick={()=>void perform(async()=>{
+      active&&payable>=SETTLEMENT_MIN&&<button className="button primary" disabled={busy} onClick={()=>void perform(async()=>{
         const wallet=app.wallet!;
         const invoice=await api<Invoice>("exchange/fee-review",{address:wallet.address,network:wallet.network,utxos:await wallet.getUtxos()});
         await wallet.validate();
-        if(invoice.treasury!==(app.network==="mainnet"?app.health?.treasury:FEE_TREASURY)||BigInt(invoice.amount)!==due) throw new Error("The statement changed. Refresh before signing.");
+        if(invoice.treasury!==(app.network==="mainnet"?app.health?.treasury:FEE_TREASURY)||BigInt(invoice.amount)!==payable||
+          invoice.split?.share!==account?.creatorShare||
+          (invoice.split && (BigInt(invoice.split.gross)>payable||BigInt(invoice.split.gross)<SETTLEMENT_MIN||BigInt(invoice.split.gross)/2n!==BigInt(invoice.split.share)))) throw new Error("The statement changed. Refresh before signing.");
         setReview({invoice,wallet});
       })}>Review fee payment</button>}
     </section>
     <ErrorNotice message={error||result.error}/>
     <div className="row wrap">{!app.demo&&!app.wallet&&<button className="button primary" onClick={onConnect}>Connect wallet</button>}<Link className="button secondary" href="/trade">Open Trade <ArrowUpRight size={14}/></Link></div>
     {review&&app.wallet===review.wallet&&<Modal title="Pay accrued swap fees" onClose={()=>{if(!busy)setReview(null);}}>
-      <div className="stack"><h3>{displayUnits(review.invoice.amount)} {ada} to NEXUM</h3><small>{app.network} treasury</small><code className="break">{review.invoice.treasury}</code>
+      <div className="stack"><h3>{displayUnits(review.invoice.amount)} {ada} total platform fee</h3>
+      {review.invoice.split&&<><strong>Creator receives {displayUnits(review.invoice.split.share)} {ada}</strong>
+        <code className="break">{review.invoice.split.address}</code>
+        <small>Included in your existing fee. This payment sends both shares together.</small></>}
+      <strong>NEXUM receives {displayUnits(String(BigInt(review.invoice.amount)-BigInt(review.invoice.split?.share??0)))} {ada}</strong>
+      <small>{app.network} treasury</small><code className="break">{review.invoice.treasury}</code>
       <div className="row between"><span>Network fee</span><b>{displayUnits(review.invoice.networkFee)} {ada}</b></div>
       <ErrorNotice message={error}/><button className="button primary" disabled={busy} onClick={()=>void perform(async()=>{
         await review.wallet.validate();

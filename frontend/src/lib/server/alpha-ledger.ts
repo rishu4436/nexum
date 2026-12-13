@@ -1,4 +1,5 @@
 import "server-only";
+import { checkCreatorCapacity, feePlan, type CreatorSplit } from "./creator-fees";
 import {blobVersion} from "./blob-version";
 import { createHash } from "node:crypto";
 import { get, put } from "@vercel/blob";
@@ -13,13 +14,14 @@ import { HttpError } from "./http";
 
 import { candleStart, hourlyRate } from "./reference-price";
 
-type Placement = Pick<SwapIntent,"hash"|"owner"|"evidence"|"ledgerEnd"> & {checked:number; input?:Payment["inputs"][number]};
-export type Payment = { hash:string; amount:string; signed:string; end:number; inputs:{hash:string;index:number}[] };
+type Placement = Pick<SwapIntent,"hash"|"owner"|"evidence"|"ledgerEnd"> & {creator?:string; checked:number; input?:Payment["inputs"][number]};
+export type Payment = { split?:CreatorSplit; hash:string; amount:string; signed:string; end:number; inputs:{hash:string;index:number}[] };
 export interface Ledger {
   pending: Record<string,Placement>;
   fills: Record<string,SwapFill>;
   closed: Record<string,true>;
   payments: Record<string,string>;
+  splits?: Record<string,CreatorSplit>;
   payment?: Payment;
   inviter?: string;
   // Each key is one referred payment credential. A positive credit is permanent.
@@ -75,24 +77,28 @@ export function balanceOf(state:Ledger) {
 }
 export function publicAccount(state:Ledger, now:number):FeeAccount {
   const {owed,paid}=balanceOf(state);
+  const plan=feePlan(state);
   const rows=Object.values(state.referrals??{});
   const qualified=rows.filter(row=>row.order).length;
-  return {referrals:{qualified,pending:rows.length-qualified,points:qualified*REFERRAL_POINTS},points:summarizePoints(Object.values(state.fills),now),owed:String(owed),paid:String(paid),
+  return {payable:String(plan.amount),creatorShare:plan.split?.share,
+    creatorCount:[...plan.groups.values()].filter(total=>total>0n).length,
+    referrals:{qualified,pending:rows.length-qualified,points:qualified*REFERRAL_POINTS},points:summarizePoints(Object.values(state.fills),now),owed:String(owed),paid:String(paid),
     pendingOrders:Object.keys(state.pending).length,paymentHash:state.payment?.hash};
 }
 export function bindInviter(state:Ledger,buyer:string,inviter?:string) {
   if(inviter && /^[0-9a-f]{56}$/.test(inviter) && inviter!==buyer && !state.inviter &&
     !Object.keys(state.fills).length && !Object.keys(state.pending).length && !Object.keys(state.closed).length) state.inviter=inviter;
 }
-export async function registerOrder(order:SwapIntent, inviter?:string) {
+export async function registerOrder(order:SwapIntent & {creator?:string}, inviter?:string) {
   if(order.evidence.swap?.feeVersion!==1) return;
   const {hash,owner,evidence,ledgerEnd}=order;
   const buyer=referralCode(owner);
   const ledger=await updateLedger(owner,state=>{
     if(state.pending[hash]||state.fills[hash]||state.closed[hash]) return false;
-    if(balanceOf(state).owed>=SETTLEMENT_MIN) throw new HttpError(409,"Settle accrued fees in Rewards and request a new quote.");
+    checkCreatorCapacity(state,order.creator);
+    if(feePlan(state).amount>=SETTLEMENT_MIN) throw new HttpError(409,"Settle accrued fees in Rewards and request a new quote.");
     bindInviter(state,buyer,inviter);
-    state.pending[hash]={hash,owner,evidence,ledgerEnd,checked:0,input:firstInput(order.cbor)};
+    state.pending[hash]={hash,owner,creator:order.creator,evidence,ledgerEnd,checked:0,input:firstInput(order.cbor)};
     return true;
   });
   if (ledger.inviter) {
@@ -123,7 +129,8 @@ async function cannotLand(chain:Chain,end:number|null,input:Payment["inputs"][nu
 }
 export function applyFill(state:Ledger, fill:SwapFill) {
   if(!state.pending[fill.order] || state.closed[fill.order] || state.fills[fill.order]) return false;
-  state.fills[fill.order]=fill;
+  const creator=state.pending[fill.order].creator;
+  state.fills[fill.order]={...fill,creator};
   delete state.pending[fill.order];
   return true;
 }
@@ -177,7 +184,10 @@ export async function reconcile(chain:Chain,owner:string,priority?:string) {
       changed=true;
     }
     if(payment && outcome && current.payment?.hash===payment.hash){
-      if(outcome==="paid") current.payments[payment.hash]=payment.amount;
+      if(outcome==="paid"){
+        current.payments[payment.hash]=payment.amount;
+        if(payment.split)(current.splits??={})[payment.hash]=payment.split;
+      }
       delete current.payment;
       changed=true;
     }

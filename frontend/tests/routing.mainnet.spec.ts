@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext } from "@playwright/test";
+import { normalizePaymentAddress } from "../src/lib/wallet";
 
 const asset = "cd".repeat(28) + "4e4558";
 const url = "/trade?asset=" + asset;
@@ -46,6 +47,24 @@ test("Auto rechecks a winning estimate, refuses stale handoffs and preserves dir
   await page.getByRole("button", { name: "Direct", exact: true }).click();
   await expect(page.getByRole("button", { name: "Connect wallet to swap" })).toBeEnabled();
   await expect(review).toHaveCount(0);
+});
+
+test("Creator links preserve Auto, exclude external quotes and support removal without changing the pair",async({page,context})=>{
+  await fixtures(context);
+  const creator=normalizePaymentAddress("61"+"12".repeat(28),"mainnet").address;
+  await page.goto(url+"&creator="+creator);
+  await expect(page.getByRole("button",{name:"Review Minswap route"})).toBeEnabled();
+  await expect(page.getByText(creator,{exact:true})).toBeVisible();
+  await expect(page.getByText(/External swaps and self-referrals are excluded/)).toBeVisible();
+  await page.getByRole("button",{name:"Direct",exact:true}).click();
+  await expect(page.getByText(creator,{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Remove creator"}).click();
+  await expect(page).toHaveURL(url);
+  await expect(page.getByText(creator,{exact:true})).toHaveCount(0);
+  await page.goto(url+"&creator=invalid");
+  await expect(page.getByText(/Creator credit is off/)).toBeVisible();
+  await page.getByRole("button",{name:"Remove creator"}).click();
+  await expect(page).toHaveURL(url);
 });
 
 test("Booster opens on Direct and only requests external quotes when the user opts in", async ({page,context}) => {

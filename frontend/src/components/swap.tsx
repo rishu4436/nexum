@@ -14,6 +14,8 @@ import { api, useApp, useData } from "./state";
 import { ErrorNotice, Explorer, Modal } from "./ui";
 import { CopyValue, TokenBoard, useMarkets } from "./token-board";
 import { Share } from "./campaign";
+import { linkedCreator } from "@/lib/creator-link";
+import { CreatorTerms } from "./creator-terms";
 import type { MainnetPool } from "@/lib/server/mainnet-markets";
 import { MainnetChart, MainnetBoard } from "./mainnet-markets";
 import { MarketChart } from "./market-chart";
@@ -25,7 +27,8 @@ export function SwapPanel({ onConnect, initialAsset, orderId, mainnetPool }: { o
   const {markets}=useMarkets();
   const demo=!!app.demo;
   const mainnet=!!app.host.mainnet;
-  const booster=useSearchParams().get("booster");
+  const query=useSearchParams();
+  const booster=query.get("booster");
   const [unit,select]=useState(initialAsset??"");
   const asset=demo?markets.find(m=>m.asset===unit)?.asset??markets[0].asset:unitPattern.test(unit)?unit:MIN;
   const market:Market=markets.find(m=>m.asset===asset)??{asset,symbol:assetSymbol(asset),name:mainnet?(mainnetPool?.name??"Cardano native token"):"Preprod native token"};
@@ -36,8 +39,14 @@ export function SwapPanel({ onConnect, initialAsset, orderId, mainnetPool }: { o
   const [revision,refresh]=useState(0);
   const [balance,setBalance]=useState<{owner:string;assets:Record<string,string>}|null>(null);
   const [balanceError,setBalanceError]=useState("");
-  const order=useOrder(market.symbol,orderId,onConnect);
   const active=!demo && app.host.mode!=="demo" && (app.host.mode==="live" || !!app.health) && (app.network==="preprod" || mainnet);
+  const creator=active&&!orderId?linkedCreator(query,asset,app.network,app.wallet?.address,app.health?.treasury):undefined;
+  function removeCreator(){
+    const url=new URL(location.href);
+    url.searchParams.delete("creator");
+    history.replaceState(null,"",url);
+  }
+  const order=useOrder(market.symbol,orderId,onConnect,creator,removeCreator);
   const data=useData<Pool>(active?"exchange/pool?asset="+asset:null,revision,"refresh");
   const pool=demo?market.pool:data.data;
   const series=useData<Point[]>(active&&!mainnet&&pool?"exchange/history?asset="+asset:null,Math.floor(revision/4),"refresh");
@@ -96,7 +105,7 @@ export function SwapPanel({ onConnect, initialAsset, orderId, mainnetPool }: { o
         {market.x?<a href={"https://x.com/"+market.x} target="_blank" rel="noopener noreferrer" title={"@"+market.x} aria-label="X account">𝕏</a>:<span title="X account unavailable">𝕏</span>}
         {market.website?<a href={market.website} target="_blank" rel="noopener noreferrer" title={market.website} aria-label="Project website"><Globe size={17}/></a>:<span title="Website unavailable"><Globe size={17}/></span>}
         <a href="#token-chart" aria-label="Token chart"><ChartCandlestick size={18}/></a>
-        <code title={asset}>{demo?asset:shortId(asset,5)}</code><CopyValue value={asset} label="Copy asset ID"/><Share title={market.symbol} path={"/trade?asset="+asset+(demo?"&demo=1":"")}/>
+        <code title={asset}>{demo?asset:shortId(asset,5)}</code><CopyValue value={asset} label="Copy asset ID"/><Share title={market.symbol} path={"/trade?asset="+asset+(demo?"&demo=1":"")} asset={active?asset:undefined}/>
       </div>
       {!market.x && !market.website && <small>{demo?"Fictional token · Social links unavailable":"No social links supplied for this asset."}</small>}
       {market.launch && <Link className="text-link" href={"/passport/"+market.launch}>Launch Passport <ExternalLink size={13}/></Link>}
@@ -131,6 +140,11 @@ export function SwapPanel({ onConnect, initialAsset, orderId, mainnetPool }: { o
           <div className="swap-details stack">
             <div className="row between"><h3>Transaction details</h3>{!demo&&<button className="copy-mini" aria-label="Refresh pool quote" onClick={()=>refresh(v=>v+1)}><RefreshCw size={16} className={data.loading?"accent":""}/></button>}</div>
             {routing.menu}
+            {creator?<CreatorTerms address={creator} unit={adaLabel} remove={removeCreator} disabled={!!order.busy}/>:
+              active&&!orderId&&query.has("creator")&&<div className="soft-panel stack tight">
+                <small>Creator credit is off. Check the token, network and creator address. Self-referrals and treasury wallets are excluded.</small>
+                <button type="button" className="button secondary" disabled={!!order.busy} onClick={removeCreator}>Remove creator</button>
+              </div>}
             <div className="row between"><span>1 {pay}</span><strong>{quote?number(Number(quote.expected)/Number(amount)*10**((payDecimals??0)-(receiveDecimals??0)))+" "+receive:"—"}</strong></div>
             <div className="row between"><span>Price impact</span><strong>{quote?.impact!=null?quote.impact.toFixed(3)+"%":"—"}</strong></div>
             {!routing.selected&&<>

@@ -10,6 +10,8 @@ import {logoKey,logoPath} from "@/lib/logos";
 import {api,useApp} from "./state";
 import {LaunchLogo} from "./token-logo";
 import {Modal} from "./ui";
+import {creatorPath} from "@/lib/creator-link";
+import {CreatorTerms} from "./creator-terms";
 
 export type Channel={id:string;name:string;channel:string;ends:number;points:number};
 export const demoKey=(id:string,scope:string)=>"nexum.demo.creator.v1/"+id+"/"+scope;
@@ -79,11 +81,24 @@ export function CopyAction({value,label}:{value:string;label:string}){
   }}>{status==="Copied"?<Check size={15}/>:<Copy size={15}/>}{status==="Copied"?"Copied":label}</button>
   {status.length>10&&<small role="status">{status}</small>}</>;
 }
-export function Share({path,title}:{path:string;title:string}){
-  const [url,show]=useState("");
-  return <><button className="copy-mini share-market" title={"Share "+title} aria-label={"Share "+title} onClick={()=>show(location.origin+path)}><Share2 size={16}/></button>
-  {url&&<Modal title={"Share "+title} onClose={()=>show("")}><div className="stack share-panel"><QRCodeSVG size={164} marginSize={3} value={url} title="Share QR code"/><label className="field">Magic Link<input readOnly value={url} onFocus={e=>e.target.select()}/></label>
-    <CopyAction label="Copy Magic Link" value={url}/>{!!navigator.share&&<button className="button primary" onClick={()=>void navigator.share({title,url}).catch(()=>{})}>Share via device</button>}</div></Modal>}</>;
+export function Share({path,title,asset}:{path:string;title:string;asset?:string|null}){
+  const app=useApp();
+  const [origin,show]=useState("");
+  const [consent,select]=useState("");
+  const wallet=app.wallet;
+  const eligible=asset&&!app.demo&&app.host.mode!=="demo"&&app.network!=="yaci";
+  const creator=origin&&eligible&&wallet?.network===app.network?creatorPath(asset,wallet.address,app.network,app.health?.treasury):undefined;
+  const enabled=!!creator&&creator===consent;
+  const url=origin+(enabled?creator:path);
+  return <><button type="button" className="copy-mini share-market" title={"Share "+title} aria-label={"Share "+title} onClick={()=>{select("");show(location.origin);}}><Share2 size={16}/></button>
+  {origin&&<Modal title={"Share "+title} onClose={()=>show("")}><div className="stack share-panel">
+    {creator&&wallet?<><label className="row"><input type="checkbox" checked={enabled} onChange={e=>select(e.target.checked?creator:"")}/>
+      Create a Creator Magic Link</label>
+      <small>Your full wallet address will be public in the link and QR code.</small>
+      {enabled&&<CreatorTerms address={wallet.address} unit={app.network==="mainnet"?"ADA":"tADA"}/>}</>:
+      eligible&&<small>{wallet?"Creator links require a payment wallet separate from the NEXUM treasury.":"Connect a wallet to share a Creator Magic Link and earn a share of direct swap fees."}</small>}
+    <QRCodeSVG size={enabled?212:164} marginSize={3} value={url} title="Share QR code"/><label className="field">Magic Link<input readOnly value={url} onFocus={e=>e.target.select()}/></label>
+    <CopyAction key={url} label="Copy Magic Link" value={url}/>{!!navigator.share&&<button className="button primary" onClick={()=>void navigator.share({title,url}).catch(()=>{})}>Share via device</button>}</div></Modal>}</>;
 }
 export function CampaignHero({launch,query,design,visit=false}:{launch:Launch;query:Record<string,string>;design:Design;visit?:boolean}){
   const {website,x}=linksFor(launch),image=cover(design.wallpaper);

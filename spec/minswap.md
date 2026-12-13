@@ -16,7 +16,27 @@ The exchange uses the verified wallet, output inspection and witness validation 
 
 Orders accepting fee version 1 require the owner's payment-key signature. A version 1 fill also requires the apply-order spending redeemer on the exact original output. Once the execution block has at least three confirmations, record the fill timestamp and the amount of ADA paid or received, excluding the deposit. The fee is that amount in lovelace divided by 1,000 with integer truncation. Returned orders, uncertain outcomes and legacy orders do not generate a liability. The Minswap minimum output is preserved.
 
-The fee is paid through a separate transaction from the same wallet. A balance of at least 2 tADA must be settled before another swap review. Require the exact amount to the pinned Preprod treasury, the wallet's change, the fee shown at review and a finite validity bound. Persist the signed payment under a compare-and-swap reservation before submission. Attribute payment once by transaction hash after confirmation. A temporary 404 cannot clear an in-flight payment. See the [calculation, expiry and attribution rules](../docs/SWAP-FEES-AND-POINTS.md).
+### Creator attribution
+
+Trade lets a sharer opt into a Creator Magic Link of the form `/trade?asset=<asset-unit>&creator=<payment-address>`. Bind the full public payment address to one exact asset unit (policy ID and hex asset name). A different asset, an invalid or wrong-network address or a creator with the payer's own payment key cannot earn a share. Exclude the treasury as both payer and creator. The trader can remove the creator before signing.
+
+The first registration of a signed order fixes the attribution for that order hash, including the absence of a creator. A retry cannot redirect it. Each later order has its own attribution. The Rewards inviter and referral points are independent.
+
+On Mainnet and Preprod, only eligible verified direct buys and sells accrue creator-linked fees. External handoffs, simulations and Yaci produce no creator payment. A link does not change route ranking, the fee, the minimum output or the swap recipient. Track the full fee once per fill in the payer's ledger for that network, either as an ordinary fee or against the linked creator address.
+
+Limit each payer to four distinct creator addresses with outstanding fees or pending orders at a time. Count each address once across both sets. Reject attribution to a fifth address. The payer can remove that creator or retry when a slot becomes available.
+
+### Settlement
+
+Before another direct order review, require the payer to settle any eligible balance. Apply the threshold of 2,000,000 lovelace (2 ADA or 2 tADA) separately to each creator balance and the ordinary balance. Never combine different payers' balances.
+
+1. If a creator balance reaches the threshold, select the largest eligible balance `C`. Break ties by lexicographically smallest address. Send `floor(C / 2)` lovelace to that creator and `C - floor(C / 2) + ordinary` to the network treasury. Include the entire ordinary balance even if it is below the threshold. Carry all other creator balances forward.
+2. Otherwise, if ordinary fees alone reach the threshold, pay them to the treasury and carry all creator balances forward.
+3. Otherwise no settlement is due, even if the combined balance reaches the threshold.
+
+The payer reviews and signs a separate transaction containing the exact treasury output, the creator output when applicable, wallet change and the displayed network fee. Enforce a finite validity bound. Persist the signed payment under a compare-and-swap reservation before submission. A temporary 404 cannot clear an in-flight payment. On confirmation, apply each payment hash once to the balances covered by that payment. Creators receive their output directly without a claim. See the [fee examples and attribution rules](../docs/SWAP-FEES-AND-POINTS.md).
+
+The public account response reports the payable amount and creator share without individual creator addresses. The unsigned payment review must show the exact recipient and output amounts. A party with public wallet and UTxO information can request this review. Treat the recipient as public. Only the payer's valid witnesses authorize payment.
 
 ## Mainnet direct swaps
 
@@ -24,7 +44,7 @@ Live uses the Minswap V2 Mainnet order validator, authentication token and LP po
 Match the selected pool ID to the LP unit derived from the ADA/native-token pair before offering a swap. The quote comes from an authenticated unspent pool on Demeter. CoinGecko supplies market data.
 Before building or submitting, verify the provider reports Mainnet genesis magic 764824073 and a current tip. Bind the CIP-30 network ID, payment address and signed order receipt to Mainnet.
 The existing exact-input minimum, expiry, escrowed batcher fee, returnable deposit, signed-order recovery and fill verification apply. Fees accrue only on verified fills.
-Store exchange history and fee ledgers by network. Require a Mainnet payment address for fee settlement. The published launch contracts and creator API remain on Preprod.
+Store exchange history and fee ledgers by network. Require Mainnet payment addresses for Mainnet fee settlement. The published launch contracts and Studio API remain on Preprod.
 
 ## Mainnet route selection
 

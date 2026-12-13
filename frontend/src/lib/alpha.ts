@@ -9,6 +9,7 @@ export const MICRO = 1_000_000n;
 export const REFERRAL_POINTS = 1;
 
 export interface SwapFill {
+  creator?:string;
   order: string;
   batch: string;
   time: number;
@@ -61,6 +62,9 @@ export interface FeeAccount {
   referrals: { qualified:number; pending:number; points:number };
   referralCode?: string;
   owed: string;
+  payable?:string;
+  creatorShare?:string;
+  creatorCount?:number;
   paid: string;
   pendingOrders: number;
   paymentHash?: string;

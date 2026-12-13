@@ -38,6 +38,14 @@ it.skipIf(process.env.NEXUM_CHECK_POOL !== "1")("checks Demeter liquidity, both 
     expect(datum.fields[6].fields[2].int).toBe(BigInt(quote.minimum));
     console.log("Unsigned review", from, String(decoded.fee), quote.minimum);
   }
+  // The minimum linked balance must fund two exact, standalone ADA outputs.
+  const recipient=serializeAddressObj(pubKeyAddress("cc".repeat(28),"dd".repeat(28)),0);
+  const linked=await buildPayment(chain,{wallet,key:"aa".repeat(28)},owner,2_000_001n,
+    {address:recipient,gross:"2000001",share:"1000000"});
+  const legs=Transaction.fromCbor(TxCBOR(linked.cbor)).body().outputs().map(o=>o.toCore());
+  expect(legs.find(o=>o.address===recipient)?.value.coins).toBe(1_000_000n);
+  expect(legs.find(o=>o.address===FEE_TREASURY)?.value.coins).toBe(1_000_001n);
+  expect(legs.every(o=>[recipient,FEE_TREASURY,owner].includes(o.address))).toBe(true);
   const feeReview=await buildPayment(chain,{wallet,key:"aa".repeat(28)},owner,2_000_123n);
   const outputs=Transaction.fromCbor(TxCBOR(feeReview.cbor)).body().outputs().map(output=>output.toCore());
   expect(outputs.find(output=>output.address===FEE_TREASURY)?.value.coins).toBe(2_000_123n);

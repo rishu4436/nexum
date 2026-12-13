@@ -60,7 +60,7 @@ export function TokenBoard({search="",picker=false,choose}:{search?:string;picke
             try{localStorage.setItem(store,next.join(","));}catch{/* Keep session selection. */}
           }}><Star size={16} fill={saved?"currentColor":"none"}/></button>
           {choose?<button className="board-row" onClick={()=>choose(m)}>{body}</button>:<Link className="board-row" href={href}>{body}</Link>}
-          {!choose&&<Share title={m.symbol} path={href+(app.demo?"&demo=1":"")}/>}
+          {!choose&&<Share title={m.symbol} path={href+(app.demo?"&demo=1":"")} asset={m.asset}/>}
         </div>;
       })}
       {!rows.length && <p className="board-empty">{loading?"Reading pool reserves…":"No matching tokens. Try another name or asset ID."}</p>}

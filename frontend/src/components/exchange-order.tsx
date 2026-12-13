@@ -14,6 +14,7 @@ import { walletMessage, type WalletSession } from "@/lib/wallet";
 import { api, useApp } from "./state";
 import { CopyValue } from "./token-board";
 import { ErrorNotice, Explorer } from "./ui";
+import { CreatorTerms } from "./creator-terms";
 
 type Record = { hash:string; receipt:string; swap:SwapReview; fee:string; started:number; symbol:string; ended?:number };
 function readOrders(network:string):Record[] {
@@ -41,9 +42,10 @@ export function RecentOrders(){
     </Link>)}</section>;
 }
 export const walletInput=async (wallet:WalletSession)=>({address:wallet.address,network:wallet.network,utxos:await wallet.getUtxos()});
-export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>void) {
+type OrderReview=PreparedTransaction & {creator?:string};
+export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>void,creator?:string,removeCreator?:()=>void) {
   const app=useApp();
-  const [review,setReview]=useState<PreparedTransaction|null>(null);
+  const [review,setReview]=useState<OrderReview|null>(null);
   const [account,setAccount]=useState<WalletSession|null>(null);
   const [record,setRecord]=useState<Record|null>(null);
   const [status,setStatus]=useState<TransactionObservation|null>(null);
@@ -91,8 +93,9 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
         setReview({id:"demo",hash:"",title:"Simulated swap",fee:String(DEMO_NETWORK_FEE),cbor:"",outputs:[],expiresAt:Date.now()+180000,swap:{...swap,expected,expiry:0,feeVersion:1}});
       } else {
         const active=app.wallet!;
-        const next=await api<PreparedTransaction>("exchange/review",{action:"swap",feeVersion:1,inviter:liveInviter(),wallet:await walletInput(active),swap});
+        const next=await api<OrderReview>("exchange/review",{action:"swap",feeVersion:1,inviter:liveInviter(),wallet:await walletInput(active),swap,creator});
         await active.validate();
+        if(next.creator!==creator)throw new Error("Creator credit unavailable. Choose Remove creator to continue without attribution.");
         if(next.swap?.feeVersion!==1 || next.swap.asset!==swap.asset || next.swap.minimum!==swap.minimum || next.swap.amount!==swap.amount || next.swap.from!==swap.from)throw new Error("The quote changed. Refresh and review again.");
         setAccount(active);setReview(next);
       }
@@ -122,6 +125,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
         return;
       }
       if(!account || app.wallet!==account || account.network!==app.network)throw new Error("Account changed. Request a new review.");
+      if(review.creator!==creator)throw new Error("The creator changed. Return to the quote and review again.");
       const witnesses=await account.signTx(review.cbor);
       setBusy("Checking signature…");
       const signed=await api<{hash:string;receipt:string}>("exchange/authorize",{receipt:review.id,witnesses});
@@ -130,6 +134,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       try{saveOrder(saved,app.network);}catch{throw new Error("Browser storage unavailable. Nothing was submitted.");}
       setRecord(saved);setReview(null);
       const url=new URL(window.location.href);
+      if(review.creator)url.searchParams.delete("creator");
       if(url.pathname!=="/swap-review")url.pathname="/trade";url.searchParams.set("asset",swap.asset);url.searchParams.set("order",saved.hash);
       history.replaceState(null,"",url);
       await send(saved);
@@ -163,6 +168,7 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       <small>{app.demo?"Simulation only · No signing or network activity":(app.network==="mainnet"?"Mainnet":"Preprod")+" · Minswap V2 · "+swap.slippage/100+"% slippage"}</small>
       <code className="break">{swap.asset}</code>
     </div>
+    {review?.creator&&!app.demo&&<CreatorTerms address={review.creator} unit={ada} disabled={!!busy} remove={()=>{reset();removeCreator?.();}}/>}
     {review && !app.demo && <><small>Review by {new Date(review.expiresAt).toLocaleTimeString()} · Order expires {new Date(swap.expiry).toLocaleTimeString()}. Cancellation can take longer and cost up to 0.5 {ada} in tips.</small>
       <details><summary>Signing account and exact outputs</summary><code className="break">{account?.address}</code>{review.outputs.map((o,i)=><div key={i} className="stack"><code className="break">{o.address}</code>{o.value.map(v=><small key={v.unit}>{v.quantity} {v.unit==="lovelace"?"lovelace":"raw units · "+v.unit}</small>)}</div>)}</details></>}
     {record && !app.demo && <><div className="row wrap">Order <Explorer tx={record.hash} network={app.network}/><CopyValue value={record.hash} label="Copy order hash"/></div>

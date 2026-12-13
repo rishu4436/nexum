@@ -76,6 +76,8 @@ For the production build, wallet bridge and Chromium tests, follow the [app guid
 
 **Pricing.** A funded Booster campaign costs the sponsor **100 ADA once** (100 tADA on Preprod), plus a refundable 3 ADA reserve and network fees. The sponsor supplies the reward tokens and NEXUM takes 0% of that pool. Verified direct swaps separately accrue [0.1%](docs/SWAP-FEES-AND-POINTS.md). Protected sales carry no platform success fee.
 
+- [Creator Magic Links](docs/SWAP-FEES-AND-POINTS.md#creator-magic-links) let a creator share a token in Trade and receive 50% of the existing fee on eligible verified Direct swaps when that trader settles. This describes the repository version. Hosted support and funded Mainnet payouts remain unverified.
+
 **Release limits.** Protected launches run on Preprod. Mainnet Booster funding stays closed pending a funded Preprod rehearsal and independent custody review. A platform signing key controls campaign distribution until expiry. The [Booster specification](spec/booster.md) explains recovery and trust assumptions. The protocol and beta ContractsLibrary integration have no independent security audit.
 
 ## Team and implementation
