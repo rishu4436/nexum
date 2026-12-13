@@ -1,0 +1,25 @@
+NEXUM  |  13 Dec 2026  |  local release check
+Revision 2d074f318b9f5933e4927125f4aa2693b79dc93d
+Clean git archive, Ubuntu WSL, just 1.46.0, Aiken v1.1.24, Node 24.18.0
+just build passed. CARDANO_INIT_REQUIRE_DEVNET=1 just test passed.
+Selected output follows. The hashes below are ephemeral local Yaci evidence only.
+
+Aiken results (30 passed, 0 failed)
+  7 scaffold checks and 23 protected sale checks
+
+Devnet integration smoke test passed.
+ ✓ src/contract.integration.test.ts (1 test) 375349ms
+stdout | src/protected-sale.integration.test.ts > Protected sale on a real Yaci devnet > settles two buyers on success and refunds an independent buyer on failure
+Yaci protected sale evidence {
+  successMint: '703a588fdc436a42b79e5406b419dac037d295ed69eb8268a596a2c695194546',
+  failureMint: 'd08b4cf28479e0dede028c9170ef01e1168211e67c860a50bbf83fd42be439b1',
+  successFinalized: 'b58f8e3b4def8c4b2ac3a07af7888a87a4f15d5413e8594ce056b6bfdbc9b32b',
+  failureFinalized: '47c81e8330694326ab893de43fb4961d129ca6a62a43817222335fb2d816a2d6',
+  firstClaim: '4a11778d4f4bbbba08de38b0402708c2e059e387ce24134b1e59fbc48ac8ce2e',
+  secondClaim: '8db6e1e1a708eb577afea7e10da7c3a8cb20d74d92335bdf21041233726c1300',
+  refund: 'bf04e4b245711961c12f824e54f5b13a9dd65b84d4d172105634879b536e8138'
+}
+ ✓ src/protected-sale.integration.test.ts (1 test) 143609ms
+     ✓ settles two buyers on success and refunds an independent buyer on failure 143606ms
+      Tests  12 passed (12)
+  ✓  All tests passed

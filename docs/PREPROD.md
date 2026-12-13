@@ -8,13 +8,17 @@ CARDANO_PROVIDER=demeter
 DEMETER_API_KEY=
 ```
 
-Paste the port key after the equals sign. The server uses the Demeter Preprod endpoint with its authentication header. Hosted Live requires the same server-side settings and persistent storage for `NEXUM_DATA_DIR`. [Demeter API documentation](https://demeter.run/docs/blockfrost)
+Paste the port key after the equals sign. The server uses the Demeter Preprod endpoint with its authentication header. A persistent Preprod server needs durable storage for `NEXUM_DATA_DIR`. The hosted Studio below uses a private snapshot. [Demeter API documentation](https://demeter.run/docs/blockfrost)
 
 When the Preprod frontend is hosted separately, set `NEXUM_LIVE_API_ORIGIN` on the frontend server to the original HTTPS backend origin and set `NEXUM_APP_ORIGIN` on the backend to the canonical public frontend origin. The browser keeps the same-origin API and session cookie. Give the backend persistent storage before enabling transactions.
 
 Run `just frontend` from the repository root. Use separate funded Preprod founder, buyer, beneficiary and resolver accounts, with enough test ADA for fees, deposits and collateral. Review each transaction in the selected browser wallet before approving it.
 
 Set `NEXUM_NUFI_PREPROD=true` for an authorized Preprod application origin before the Next.js build and at runtime. The pinned NuFi SDK loads `https://wallet-testnet-staging.nu.fi` and requests Google through its CIP-30 provider. NuFi documents localhost support and mainnet domain allowlisting. Confirm hosted Preprod eligibility and any commercial terms with NuFi before a hosted rollout. [Official NuFi integration instructions](https://nufi.gitbook.io/developer-docs/nuficonnect-single-sign-on-sdk-for-cardano-dapps/instructions)
+
+## Verified Preprod launch
+
+The [Genesis deployment record](../README.md#cardano-preprod-deployments) links the mint, lock, successful finalization, three buyer settlements and full vesting claim. The failed-sale refund has [local Yaci evidence](STATUS.md#release-checks). A public failed-sale refund, wallet-by-wallet sign-off and a funded Booster rehearsal remain separate checks.
 
 ## Wallet evidence
 
