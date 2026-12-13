@@ -29,10 +29,6 @@ export function hostSettings(): HostSettings {
   };
 }
 
-export function publicDiscoveryOnly() {
-  return (process.env.NEXUM_HOST_MODE === "live" || hostSettings().preprodDemo === true) && Boolean(process.env.NEXUM_DISCOVERY_CATALOG);
-}
-
 export function mainnetMarketsHost() {
   return process.env.NEXUM_PUBLIC_NETWORK === "mainnet";
 }

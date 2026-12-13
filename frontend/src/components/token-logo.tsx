@@ -35,5 +35,7 @@ export function TokenLogo({asset,description,preview,size=36}:{asset:string;desc
   </span>;
 }
 export function LaunchLogo({launch,size}:{launch:Launch;size?:number}){
-  return <TokenLogo asset={launchUnit(launch)} description={launch.description} size={size}/>;
+  const app=useApp();
+  const logo = launch.network === "demo" && Array.isArray(app.demo?.projects) ? app.demo.projects.find(p => p?.id === launch.id)?.logo : undefined;
+  return <TokenLogo asset={launchUnit(launch)} description={launch.description} size={size} preview={logo && /^data:image\/(png|webp);base64,/.test(logo) ? logo : undefined}/>;
 }

@@ -22,6 +22,7 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
   const result=useData<FeeAccount>(active?"exchange/account?address="+encodeURIComponent(address!):null,version+app.revision,"refresh-and-error");
   const account=active?result.data:null;
   const summary=app.demo?summarizePoints(app.demo.swapFills??[],Date.now(),true):account?.points;
+  const network=app.network==="mainnet"?"Mainnet":app.network==="preprod"?"Preprod":"Local";
   const ada=app.demo?"Demo ADA":app.network==="mainnet"?"ADA":"tADA";
   const pending=account?.pendingOrders||account?.paymentHash||account?.referrals.pending||summary?.unpriced;
   const code=app.demo?demoCode(app.demo.startedAt):account?.referralCode;
@@ -52,7 +53,7 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
   const due=BigInt(account?.owed??0);
   const progress=summary?.next?Math.min(100,Number(BigInt(summary.today.volume)*100n/BigInt(summary.next))):summary?100:0;
   return <><section className="panel stack" aria-label="NEXUM Points">
-    <div><small>{app.demo?"Simulation":"Preprod referral campaign"}</small><h2>NEXUM Points</h2></div>
+    <div><small>{app.demo?"Simulation":network+" referral campaign"}</small><h2>NEXUM Points</h2></div>
     <div className="stat-cards">
       <div className="panel stack tight"><small>Lifetime referral points</small><strong>{nexum??"—"}</strong></div>
       <div className="panel stack tight"><small>Qualified wallets</small><strong>{qualified??"—"}</strong></div>
@@ -62,10 +63,10 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
     {link?<div className="stack tight"><label className="field">Your {app.demo?"practice":"referral"} link<input value={link} readOnly onFocus={e=>e.currentTarget.select()}/></label>
       <div className="row wrap"><CopyValue value={link} label="Copy referral link"/>{app.demo&&<a href={link} target="_blank" rel="noopener" className="text-link">Try as a referred friend ↗</a>}</div></div>
       :!app.demo&&!app.wallet&&<button className="button primary" onClick={onConnect}>Connect for your referral link</button>}
-    <small>{app.demo?"Practice with a separate virtual wallet in a new tab of this browser.":"An invite attaches at the new wallet’s first signed order. Each payment credential can qualify once. Preprod records test participation."}</small>
+    <small>{app.demo?"Practice with a separate virtual wallet in a new tab of this browser.":"An invite attaches at the new wallet’s first signed order. Each payment credential can qualify once."}{!app.demo&&app.network==="preprod"&&" Preprod records test participation."}</small>
   </section>
   <section className="panel stack" aria-label="Alpha Points">
-    <div className="row between wrap"><div><small>{app.demo?"Simulation":"Cardano Preprod"}</small><h2>Alpha Points</h2></div>
+    <div className="row between wrap"><div><small>{app.demo?"Simulation":"Cardano "+network}</small><h2>Alpha Points</h2></div>
       {active&&<button className="button secondary" disabled={busy} onClick={()=>refresh(v=>v+1)}><RefreshCw size={15}/> Refresh</button>}</div>
     <div className="stat-cards">
       <div className="panel stack tight"><small>15-day Alpha balance</small><strong>{summary?.total??"—"}</strong></div>
@@ -76,7 +77,7 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
     {summary&&<div className="stack tight"><small>Next point at ${displayUnits(summary.next)} in purchases today</small>
       <progress aria-label="Progress toward next point" max="100" value={progress} style={{width:"100%",accentColor:"var(--accent)"}}/></div>}
     <p>Projects can use Alpha Points for future token sales and airdrops. Confirmed purchases earn 1 point at $2 per UTC day, then one more for every doubling. Daily points have no cap and stay in your balance for 15 UTC days.</p>
-    <small>{app.demo?"Demo uses a fixed $1 reference per virtual ADA.":"Preprod uses the last completed hourly ADA/USD close from Coinbase at execution. This test volume is a USD equivalent."}</small>
+    <small>{app.demo?"Demo uses a fixed $1 reference per virtual ADA.":"Purchase volume uses the last completed hourly ADA/USD close from Coinbase at execution."}</small>
     {!!summary?.unpriced&&<small role="status">{summary.unpriced} confirmed purchase(s) awaiting a reference price.</small>}
     {!!summary?.days.some(day=>day.buys>0)&&<details><summary>Daily activity</summary><div className="table-scroll"><table><thead><tr><th>UTC date</th><th>Buys</th><th>USD equivalent</th><th>Alpha Points</th></tr></thead><tbody>
       {summary.days.filter(d=>d.buys).map(d=><tr key={d.day}><td>{new Date(d.day).toISOString().slice(0,10)}</td><td>{d.buys}</td><td>${displayUnits(d.volume)}</td><td>{d.points}</td></tr>)}</tbody></table></div></details>}
@@ -84,7 +85,7 @@ export function SwapRewards({onConnect}:{onConnect:()=>void}) {
       <div className="row between wrap"><span>{app.demo?"Virtual fees paid":"Accrued platform fees"}</span>
         <strong>{app.demo?displayUnits(app.demo.simulatedFees??"0")+" "+ada:account?displayUnits(due)+" "+ada:"—"}</strong></div>
       {account&&<div className="row between"><span>Paid to NEXUM</span><b>{displayUnits(account.paid)} {ada}</b></div>}
-      <small>{app.demo?"Demo deducts 0.1% in virtual ADA on each completed swap.":"Each verified fill accrues 0.1% of the ADA bought or sold. At 2 ADA, settle the balance before your next order. Your wallet approves the exact payment and network fee."}</small>
+      <small>{app.demo?"Demo deducts 0.1% in virtual ADA on each completed swap.":"Each verified fill accrues 0.1% of the ADA bought or sold. At 2 "+ada+", settle the balance before your next order. Your wallet approves the exact payment and network fee."}</small>
       {account?.pendingOrders? <small>{account.pendingOrders} order(s) awaiting final chain evidence.</small>:null}
       {account?.paymentHash?<div className="row wrap"><span>Payment pending</span><Explorer tx={account.paymentHash} network={app.network}/>
         <button className="button secondary" disabled={busy} onClick={()=>void perform(async()=>{await api("exchange/fee-retry",{address});})}>Check or resend original payment</button></div>:

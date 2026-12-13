@@ -12,6 +12,7 @@ import { useApp } from "./state";
 export const navigation = [
   { href: "/", label: "Explore", icon: Compass }, { href: "/trade", label: "Trade", icon: ArrowDownUp },
   { href: "/launches", label: "Launches", icon: Rocket }, { href: "/portfolio", label: "Portfolio", icon: LayoutGrid },
+  { href: "/boosters", label: "Booster", icon: Rocket },
   { href: "/rewards", label: "Rewards", icon: Gift },
 ];
 

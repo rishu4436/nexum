@@ -10,7 +10,7 @@ DEMETER_API_KEY=
 
 Paste the port key after the equals sign. The server uses the Demeter Preprod endpoint with its authentication header. Hosted Live requires the same server-side settings and persistent storage for `NEXUM_DATA_DIR`. [Demeter API documentation](https://demeter.run/docs/blockfrost)
 
-When the Live frontend is hosted separately, set `NEXUM_LIVE_API_ORIGIN` at frontend build time to the HTTPS backend origin and set `NEXUM_APP_ORIGIN` on the backend to the canonical public frontend origin. The browser keeps the same-origin API and session cookie. Give the backend persistent storage before enabling transactions.
+When the Preprod frontend is hosted separately, set `NEXUM_LIVE_API_ORIGIN` on the frontend server to the original HTTPS backend origin and set `NEXUM_APP_ORIGIN` on the backend to the canonical public frontend origin. The browser keeps the same-origin API and session cookie. Give the backend persistent storage before enabling transactions.
 
 Run `just frontend` from the repository root. Use separate funded Preprod founder, buyer, beneficiary and resolver accounts, with enough test ADA for fees, deposits and collateral. Review each transaction in the selected browser wallet before approving it.
 
@@ -49,6 +49,10 @@ Koios can be evaluated later as an independent Preprod read source. Reconcile co
 
 ### Keeping public discovery online while the creator API is offline
 
-On the Preprod Demo Vercel project, setting the server-only production variable `NEXUM_DISCOVERY_CATALOG` to a JSON array of published Preprod project profiles disables the remote API rewrite. Each entry contains the launch ID, public founder address, published metadata, mint transaction, and optional published vesting terms and output reference. The site verifies sale and vesting state against Demeter on each read. Wallet history and creator writes return HTTP 503 during this mode. The independent exchange and referral ledger continue serving Preprod.
+The opt-in `src/lib/server/launch-restore.test.ts` reads only published rows from the original Preprod database in `NEXUM_DATA_DIR`. Run it with `NEXUM_CHECK_CATALOG=1` from the frontend. It recreates those public profiles in temporary storage, verifies the authenticated launch and Passport against Preprod, and checks that an anonymous Studio request returns HTTP 401. It does not restore a public connection or migrate sessions. Check the backend's `NEXUM_APP_ORIGIN` against the Preprod frontend origin before use. A Mainnet frontend hostname there will cause the Preprod wallet challenge to fail.
 
-To reconnect, point `NEXUM_LIVE_API_ORIGIN` at the stable HTTPS origin serving the original database, remove `NEXUM_DISCOVERY_CATALOG` and stage a Preprod Demo build. Check the catalog, Passport and authenticated Studio routing before promotion.
+Keep `NEXUM_DISCOVERY_CATALOG` on the Preprod Demo frontend as a nonempty JSON array of published Preprod project profiles. Each entry contains the launch ID, public founder address, published metadata, mint transaction, and optional published vesting terms and output reference. While the original API is offline, the frontend uses this list and checks sale and vesting state against Demeter. Studio, wallet history and sale transactions return HTTP 503. The independent exchange and referral ledger continue serving Preprod.
+
+The frontend probes the configured HTTPS backend without forwarding cookies or following redirects. Its Preprod health must explicitly report a configured provider and enabled transactions, its readiness check must pass, and its public directory must contain every catalog launch ID. The result is cached for 15 seconds per server process. The next request after the cache expires can reconnect to the original service. The frontend never creates a replacement launch database on Vercel or retries a forwarded transaction automatically.
+
+Keep the fallback catalog in place during recovery. Verify ownership of the configured origin and its original persistent data before making the service reachable. Matching public IDs helps detect a missing database and cannot establish ownership of a hostname. Check the catalog, Passport, authenticated Studio routing and a known project before promotion. Set `NEXUM_READ_ONLY=true` to explicitly disable writes for maintenance.

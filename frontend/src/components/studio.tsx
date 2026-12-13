@@ -6,7 +6,7 @@ import { cleanDescription, uploadedLogo, withLogo } from "@/lib/logos";
 import Link from "next/link";
 import {
   ArrowLeft, ArrowRight, BarChart3, BookOpen, CalendarClock, Check, CodeXml, Copy, FolderOpen, Gauge,
-  LayoutDashboard, LockKeyhole, Plus, Rocket, ShieldCheck, SquareArrowOutUpRight, Wallet,
+  LayoutDashboard, LockKeyhole, Plus, Rocket, ShieldCheck, SquareArrowOutUpRight, Wallet, Zap,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -15,11 +15,12 @@ import type {Totals} from "@/lib/distribution";
 import type {Launch} from "@/lib/domain";
 
 import { publicMetadata } from "@/lib/markets";
+import { saveDemoProject, simulatedDraft } from "@/lib/demo";
 import { description, formatAda, formatUnits, parseAda, saleTerms, shortId, vestingTerms, type ChainName, type ProjectDescription, type SaleTerms, type VestingTerms } from "@/lib/domain";
 import { walletMessage } from "@/lib/wallet";
 import { api, useApp, useData } from "./state";
 import { Empty, ErrorNotice, Explorer, Heading, Status } from "./ui";
-import { TransactionAction } from "./checkout";
+import { LaunchServiceNotice, TransactionAction } from "./checkout";
 
 type Campaign = { id: string; name: string; channel: string; starts: number; ends: number; points: number };
 type Project = {
@@ -39,7 +40,7 @@ const studioNav = [
 
 export function Studio({ section = "", projectId, onConnect }: { section?: string; projectId?: string; onConnect: () => void }) {
   const app = useApp();
-  const auth = useData<{ session: { address: string; network: ChainName } | null }>(app.demo || app.host.mainnet ? null : "auth/session", app.revision);
+  const auth = useData<{ session: { address: string; network: ChainName } | null }>(app.launchesEnabled && app.wallet ? "auth/session" : null, app.revision);
   const verified = Boolean(auth.data?.session && app.wallet && auth.data.session.address === app.wallet.address && auth.data.session.network === app.network);
   const studio = useData<StudioData>(verified ? "studio" : null, app.revision);
   const [error, setError] = useState("");
@@ -48,6 +49,7 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
   const project = projectId ? projects.find((item) => item.id === projectId) : undefined;
 
   async function verify() {
+    if (!app.launchesEnabled) return;
     if (!app.wallet) return onConnect();
     setBusy(true); setError("");
     try {
@@ -63,7 +65,9 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
   if (section === "developers") content = <WidgetDocs />;
   else if (app.host.mainnet) content = <><Heading title="Creator Studio" subtitle="Manage token distribution on your project website."/><section className="panel stack"><h2>Website swap widget</h2><p>Choose an existing Mainnet token with a supported liquidity pool and preview its swap widget.</p><Link className="button primary" href="/widgets">Build your widget</Link></section><section className="panel stack"><h2>Protected launches</h2><p>Use the Preprod Studio for sale creation, vesting, and launch campaigns.</p>{app.host.demoUrl && <a className="button secondary" href={app.host.demoUrl+"/studio"+(section?"/"+encodeURIComponent(section):"")}>Open Preprod Studio ↗</a>}</section></>;
   else if (app.demo) content = section==="new" ? <DraftForm address="Demo treasury"/> : <DemoStudio section={section}/>;
-  else if (app.host.readOnly) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><Empty title="Preprod setup pending" description="Studio will open for founder drafts and wallet approvals after the Preprod provider and storage are configured." /></>;
+  else if (!app.launchesEnabled) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><LaunchServiceNotice /><Link className="button secondary" href="/launches">Browse launches</Link></>;
+  else if (auth.error || studio.error) content = <><Heading title="Creator Studio" /><ErrorNotice message={auth.error || studio.error} /><button className="button secondary" onClick={app.refresh}>Retry Studio</button></>;
+  else if (auth.loading || studio.loading) content = <p role="status">Loading Studio…</p>;
   else if (!verified) content = <><Heading title="Creator Studio" subtitle="Manage projects, launch terms, vesting, and distribution." /><ErrorNotice message={error} />
     <Empty title={app.wallet ? "Verify project ownership" : "Connect a founder wallet"} description={app.wallet ? "Sign a Studio login challenge. Funding and contract actions each require their own wallet approval." : "Explore App publicly or connect a testnet wallet to create and manage projects."}>
       <button className="button primary" onClick={verify} disabled={busy}>{app.wallet ? <ShieldCheck size={17} /> : <Wallet size={17} />}{busy ? "Waiting for signature…" : app.wallet ? "Verify wallet" : "Connect wallet"}</button>
@@ -79,7 +83,7 @@ export function Studio({ section = "", projectId, onConnect }: { section?: strin
   </>;
 
   return <div className="creator-layout"><aside className="creator-menu" aria-label="Studio navigation"><div className="creator-menu-title"><span className="signal-icon violet"><Gauge size={17} /></span><div><strong>Creator Studio</strong><small>Founder workspace</small></div></div>
-    <nav>{studioNav.map(({ id, label, icon: Icon }) => <Link key={id} href={id ? `/studio/${id}` : "/studio"} aria-current={section === id ? "page" : undefined}><Icon size={17} />{label}</Link>)}</nav>
+    <nav>{studioNav.map(({ id, label, icon: Icon }) => <Link key={id} href={id ? `/studio/${id}` : "/studio"} aria-current={section === id ? "page" : undefined}><Icon size={17} />{label}</Link>)}<Link href="/boosters/new"><Zap size={17} />Create Booster</Link></nav>
     <Link href="/" className="back-to-app"><ArrowLeft size={15} /> Back to App</Link></aside><div className="creator-main">{!section&&<div className="creator-shortcuts">{[["campaigns","Campaigns","Organize your audience"],["distribution","Magic Links & widgets","Design your checkout"],["analytics","Analytics","Measure contributions"]].map(([id,title,copy])=><Link key={id} href={"/studio/"+id}><ArrowRight size={16}/><strong>{title}</strong><small>{copy}</small></Link>)}</div>}{content}</div></div>;
 }
 
@@ -90,13 +94,18 @@ function DemoStudio({section}: {section:string}) {
   useEffect(()=>{setSelected(sessionStorage.getItem("nexum.demo.sale")||"demo-arc")},[]);
   const sale=app.launches.find(s=>s.id===selected)??app.launches[0];
   if(!sale) return null;
+  const project=Array.isArray(app.demo?.projects)?app.demo.projects.find(p=>p?.id===sale.id):undefined;
   const receipts=app.demo?.positions.filter(p=>p.launchId===sale.id)??[];
   return <><Heading title={studioNav.find(n=>n.id===section && section)?.label||"Creator Studio"} subtitle="Practice with virtual sales. No wallet, mint or real payout."><Link className="button primary" href="/studio/new"><Plus size={16}/>New project</Link></Heading>
   {["","projects","launches"].includes(section)?<>
     <div className="three-grid"><Metric label="Sample launches" value={String(app.launches.length)}/><Metric label="Contributions" value={String(app.demo?.positions.length)}/><Metric label="Network" value="Simulation"/></div>
     <section className="section panel stack"><h2>Launch activity</h2>{app.launches.map(s=><Link className="position row between wrap" key={s.id} href={"/launches/"+s.id}><div><strong>{s.name}</strong><p>{s.raisedLots} / {s.capLots} lots · {formatAda(s.lotLovelace)} per lot</p></div><Status value={s.status}/><ArrowRight size={16}/></Link>)}</section>
   </>:<div className="stack"><label className="field">Sample launch<select value={selected} onChange={e=>{setSelected(e.target.value);sessionStorage.setItem("nexum.demo.sale",e.target.value)}}>{app.launches.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-    {section==="vesting" && <section className="panel stack"><h2>Example release schedule</h2><p>Illustrative allocation of 1,000 {sale.symbol} to a separate beneficiary. No lock is funded.</p>{[0,25,50,75,100].map(v=><div key={v} className="stack tight"><div className="row between"><span>Day {v*4/25}</span><strong>{v*10} units vested</strong></div><div className="progress"><span style={{width:v+"%"}}/></div></div>)}</section>}
+    {section==="vesting" && (project ? <section className="panel stack"><h2>Simulated vesting</h2>
+      {project.vesting ? <><p>{formatUnits(project.vesting.units)} {sale.symbol} planned for {project.vesting.beneficiary}. No lock is funded.</p>
+        <p>{new Date(project.vesting.startsAt).toLocaleString()} to {new Date(project.vesting.endsAt).toLocaleString()}</p>
+        <p>Recovery opens {new Date(project.vesting.recoveryAt).toLocaleString()}</p></> : <p>No team allocation was selected.</p>}
+    </section> : <section className="panel stack"><h2>Example release schedule</h2><p>Illustrative allocation of 1,000 {sale.symbol} to a separate beneficiary. No lock is funded.</p>{[0,25,50,75,100].map(v=><div key={v} className="stack tight"><div className="row between"><span>Day {v*4/25}</span><strong>{v*10} units vested</strong></div><div className="progress"><span style={{width:v+"%"}}/></div></div>)}</section>)}
     {section==="treasury" && <section className="panel stack"><h2>Demo treasury</h2><p>Only successful claims release principal.</p><Metric label="Settled principal from your simulations" value={formatAda(receipts.filter(p=>p.status==="claimed").reduce((a,p)=>a+BigInt(p.principal),0n))}/></section>}
     {["campaigns","analytics","distribution"].includes(section)&&<DemoTools key={sale.id} sale={sale} section={section}/>}
     </div>}
@@ -122,7 +131,7 @@ function DraftForm({ address }: { address: string }) {
   const [busy, setBusy] = useState(false);
   const [vesting, setVesting] = useState(false);
   const [fields, setFields] = useState<Fields>(() => {
-    const now = app.demo?.startedAt ?? Date.now();
+    const now = Date.now();
     return { logo:"", website: "", x: "", name: "", symbol: "", description: "", token: "", supply: "100000", lotTokens: "100", price: "2", minimum: "10", cap: "100", opens: isoInput(now), closes: isoInput(now + 24 * 3_600_000), treasury: address, beneficiary: "", vestUnits: "1000", vestStart: isoInput(now + 24 * 3_600_000), vestEnd: isoInput(now + 8 * 24 * 3_600_000), recovery: isoInput(now + 30 * 24 * 3_600_000) };
   });
   const cacheKey="nexum.draft."+(app.demo?"demo":app.network)+"."+address;
@@ -147,15 +156,23 @@ function DraftForm({ address }: { address: string }) {
   function field(label: string, key: keyof Fields, type = "text", required = true) {
     return <label key={key} className="field">{label}{key === "description" ? <textarea value={fields[key]} onChange={(event) => setFields({ ...fields, [key]: event.target.value })} required maxLength={360} /> : <input type={type} value={fields[key]} onChange={(event) => setFields({ ...fields, [key]: key === "symbol" ? event.target.value.toUpperCase() : event.target.value })} required={required} />}</label>;
   }
+  const [readingLogo,readLogo]=useState(false);
+  const [createdSale, setCreatedSale] = useState("");
   function parseDraft() {
+    const values = {
+      metadata: { name: fields.name, symbol: fields.symbol, description: fields.description,
+        website: fields.website.trim() || undefined, x: fields.x.trim().replace(/^@/, "") || undefined },
+      terms: { name: fields.token, supply: fields.supply, lotTokens: fields.lotTokens, lotLovelace: parseAda(fields.price).toString(),
+        minLots: fields.minimum, capLots: fields.cap, opensAt: Date.parse(fields.opens), closesAt: Date.parse(fields.closes), treasury: fields.treasury },
+      vesting: vesting ? { beneficiary: fields.beneficiary, units: fields.vestUnits, startsAt: Date.parse(fields.vestStart),
+        endsAt: Date.parse(fields.vestEnd), recoveryAt: Date.parse(fields.recovery) } : undefined,
+    };
+    if (app.demo) return simulatedDraft.parse({ ...values, logo: fields.logo || undefined });
     return {
-      metadata: description.parse({ name: fields.name, symbol: fields.symbol, description: fields.description, website: fields.website.trim() || undefined, x: fields.x.trim().replace(/^@/, "") || undefined }),
-      terms: saleTerms.parse({ name: fields.token, supply: fields.supply, lotTokens: fields.lotTokens, lotLovelace: parseAda(fields.price).toString(), minLots: fields.minimum, capLots: fields.cap, opensAt: new Date(fields.opens).getTime(), closesAt: new Date(fields.closes).getTime(), treasury: fields.treasury }),
-      ...(vesting && { vesting: vestingTerms.parse({ beneficiary: fields.beneficiary, units: fields.vestUnits, startsAt: new Date(fields.vestStart).getTime(), endsAt: new Date(fields.vestEnd).getTime(), recoveryAt: new Date(fields.recovery).getTime() }) }),
+      metadata: description.parse(values.metadata), terms: saleTerms.parse(values.terms),
+      ...(values.vesting && { vesting: vestingTerms.parse(values.vesting) }),
     };
   }
-  const [readingLogo,readLogo]=useState(false);
-  const [previewSaved,setPreviewSaved]=useState(false);
   async function next(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if(readingLogo || busy)return; setError("");
     try {
@@ -164,12 +181,22 @@ function DraftForm({ address }: { address: string }) {
       if(step===2 && vesting && !(new Date(fields.vestStart)<new Date(fields.vestEnd) && new Date(fields.vestEnd)<new Date(fields.recovery) && integer(fields.vestUnits)>0n)) throw new Error("Check the allocation and release dates.");
       if(step===3) {
         if(available<0n) throw new Error("Sale inventory and vesting exceed the fixed supply.");
-        if(!app.demo) parseDraft();
-        else if(!integer(fields.minimum)||integer(fields.minimum)>integer(fields.cap)||parseAda(fields.price)<2000000n||fields.opens>=fields.closes) throw new Error("Check the target, cap, dates and minimum price of 2 ADA.");
+        parseDraft();
+        if (Date.parse(fields.closes) <= Date.now()) throw new Error("Choose a future closing time.");
       }
       if (step < steps.length - 1) { setStep((value) => value + 1); return; }
       setBusy(true);
-      if(app.demo){setPreviewSaved(true);return;}
+      if (app.demo) {
+        const next = saveDemoProject(app.demo, parseDraft(), Date.now());
+        const id = next.projects[0].id;
+        app.setDemo(next);
+        setCreatedSale(id);
+        try {
+          sessionStorage.setItem("nexum.demo.sale", id);
+          sessionStorage.removeItem(cacheKey);
+        } catch { /* The new simulation is already saved in local storage. */ }
+        return;
+      }
       const draft = parseDraft();
       const meta=publicMetadata(draft.metadata);
       if(fields.logo)withLogo(meta.description,"a".repeat(43));
@@ -180,14 +207,19 @@ function DraftForm({ address }: { address: string }) {
     } catch (cause) { setError(message(cause)); }
     finally { setBusy(false); }
   }
-  return <><Heading title="New project" subtitle="Define a fixed-supply token and protected sale before signing." /><ol className="wizard-steps">{steps.map((item, index) => <li key={item} className={step === index ? "current" : index < step ? "done" : ""}><span>{index < step ? <Check size={13} /> : index + 1}</span>{item}</li>)}</ol>
+  if (createdSale) return <section className="panel stack">
+    <Heading title={fields.name} subtitle="Saved in this browser. No token was minted and no funds were transferred." />
+    <Link className="button primary" href={"/launches/" + createdSale + "?demo=1"}>Open simulated launch</Link>
+    <Link className="button secondary" href="/studio/distribution">Design checkout</Link>
+  </section>;
+  return <><Heading title="New project" subtitle={app.demo ? "Create a virtual token and sale in this browser." : "Define a fixed-supply token and protected sale before signing."} /><ol className="wizard-steps">{steps.map((item, index) => <li key={item} className={step === index ? "current" : index < step ? "done" : ""}><span>{index < step ? <Check size={13} /> : index + 1}</span>{item}</li>)}</ol>
     <div className="preview-layout"><form className="panel stack wizard" onSubmit={next}><h2>{steps[step]}</h2><ErrorNotice message={error} />
       {step === 0 && <><LogoInput value={fields.logo} change={logo=>setFields(prev=>({...prev,logo}))} busy={readLogo}/>{field("Project name", "name")}{field("Ticker", "symbol")}{field("Project description", "description")}{field("Website · optional HTTPS URL", "website", "url", false)}{field("X handle · optional", "x", "text", false)}</>}
       {step === 1 && <><div className="two-grid">{field("On-chain token name", "token")}<small>{new TextEncoder().encode(fields.token).length} / 31 bytes · letters, numbers, _ or -</small>{field("Fixed total supply in units", "supply")}</div>{field("Tokens per lot", "lotTokens")}<p>Sale inventory is reserved on chain. Extra minted units go to the declared treasury.</p></>}
       {step === 2 && <><label className="row"><input type="checkbox" checked={vesting} onChange={(event) => setVesting(event.target.checked)} /> Lock a team allocation using ContractsLibrary</label>{vesting && <>{field("Beneficiary payment address", "beneficiary")}{field("Team allocation in units", "vestUnits")}<div className="two-grid">{field("Vesting starts (local time)", "vestStart", "datetime-local")}{field("Fully vested (local time)", "vestEnd", "datetime-local")}</div>{field("Locker recovery opens (local time)", "recovery", "datetime-local")}</>}<p>After the stated recovery date, the locker may recover the remaining allocation.</p></>}
       {step === 3 && <><div className="two-grid">{field("ADA per lot", "price")}{field("Minimum lots", "minimum")}{field("Cap in lots", "cap")}</div><div className="two-grid">{field("Opens (local time)", "opens", "datetime-local")}{field("Closes (local time)", "closes", "datetime-local")}</div>{field("Treasury payment address", "treasury")}</>}
       {step === 4 && <><div className="soft-panel stack"><h3 className="row"><TokenLogo asset="" preview={fields.logo}/>{fields.name} · {fields.symbol}</h3><p>{fields.description}</p><div className="row between"><span>Fixed supply</span><strong>{fields.supply} units</strong></div><div className="row between"><span>Funding target / cap</span><strong>{fields.minimum} / {fields.cap} lots</strong></div><div className="row between"><span>Closes</span><strong>{fields.closes && new Date(fields.closes).toLocaleString()} local</strong></div><code className="break">{fields.treasury}</code></div><p>Save this draft to review each on-chain transaction separately.</p></>}
-      <div className="row between"><button type="button" className="button secondary" disabled={step === 0} onClick={() => { setError(""); setPreviewSaved(false); setStep(step - 1); }}><ArrowLeft size={15} /> Back</button><button className="button primary" disabled={busy||readingLogo}>{busy ? "Saving…" : step === steps.length - 1 ? app.demo?"Finish simulation":"Save draft" : "Continue"}<ArrowRight size={16} /></button></div>
+      <div className="row between"><button type="button" className="button secondary" disabled={step === 0} onClick={() => { setError(""); setStep(step - 1); }}><ArrowLeft size={15} /> Back</button><button className="button primary" disabled={busy||readingLogo}>{busy ? "Saving…" : step === steps.length - 1 ? app.demo?"Finish simulation":"Save draft" : "Continue"}<ArrowRight size={16} /></button></div>
     </form>
     <aside className="panel stack"><small>{saved?"Draft saved in this tab":"Local draft"} · {app.demo?"Simulation":app.network}</small>
       <h2 className="row"><TokenLogo asset="" preview={fields.logo} size={44}/>{fields.name||"Launch preview"} {fields.symbol}</h2>
@@ -200,7 +232,6 @@ function DraftForm({ address }: { address: string }) {
       <p>{fields.lotTokens} units per lot at {fields.price} ADA</p>
       {restored && <small>Opens {new Date(fields.opens).toUTCString()}<br/>Closes {new Date(fields.closes).toUTCString()}</small>}
       {vesting && <><p>Vesting requires a separate funded lock.</p><code className="break">{fields.beneficiary}</code><small>{new Date(fields.vestStart).toUTCString()} to {new Date(fields.vestEnd).toUTCString()}</small></>}
-      {previewSaved && <p className="positive" role="status">Simulation complete. No token was minted.</p>}
     </aside></div>
   </>;
 }
@@ -218,7 +249,7 @@ function ProjectDetail({ project, transactions, onConnect }: { project: Project;
   const [metadata, setMetadata] = useState({...project.metadata,description:cleanDescription(project.metadata.description)});
   const [logo,setLogo]=useState(uploadedLogo(project.metadata.description)??"");
   const [readingLogo,readLogo]=useState(false);
-  const pending = (action: string) => transactions.find((item) => item.action === action && ["submitted", "submitting"].includes(item.status));
+  const pending = (action: string) => transactions.find((item) => item.action === action && ["submitted", "submitting", "uncertain", "unknown"].includes(item.status));
   async function publish() {
     setBusy(true); setError("");
     try { await api(`studio/${project.id}/publish`, {}); app.refresh(); }
@@ -263,7 +294,12 @@ function StudioTools({ section, projects, onConnect }: { section: string; projec
       <label className="field project-select">Project<select value={current.id} onChange={(event) => {setSelected(event.target.value);sessionStorage.setItem("nexum.studio.project",event.target.value)}}>{projects.map((item) => <option value={item.id} key={item.id}>{item.metadata.name}</option>)}</select></label>
       {section === "distribution" && (!current.published || !current.launchId ? <Empty title="Distribution opens after publishing" description="Publish a protected launch to create your Magic Link."/> : launch.data ? <Distribution key={current.id} sale={launch.data} channels={current.campaigns} projectId={current.id}/> : <p>{launch.error||"Reading launch…"}</p>)}
       {section === "campaigns" && <Campaigns project={current} />}
-      {section === "analytics" && <CreatorStats channels={current.campaigns} rows={current.stats??[]} />}
+      {section === "analytics" && <>
+        {launch.data?.status === "failed" && <p role="status">The sale failed. Receipts and principal remain in the report, and all campaign points are zero.</p>}
+        <ErrorNotice message={launch.error} />
+        <CreatorStats channels={current.campaigns} rows={(current.stats ?? []).map(row =>
+          !launch.data || launch.data.status === "failed" ? { ...row, points: 0 } : row)} />
+      </>}
       {section === "vesting" && <section className="panel stack"><h2>Vesting schedule</h2><ErrorNotice message={launch.error} />{current.vesting ? <><div className="data-grid"><div><small>Allocation</small><strong>{formatUnits(current.vesting.units)} units</strong></div><div><small>Fully vested</small><strong>{new Date(current.vesting.endsAt).toLocaleString()}</strong></div><div><small>Recovery opens</small><strong>{new Date(current.vesting.recoveryAt).toLocaleString()}</strong></div></div><p>{launch.data?.claims.find((claim) => claim.label === "Team vesting")?.detail ?? "Publish on-chain evidence by confirming the lock from the project page."}</p>
         {current.vestingTx && current.launchId && <div className="row wrap"><TransactionAction onConnect={onConnect} label="Review vested claim" request={{ action: "vesting-claim", saleId: current.launchId }} /><TransactionAction onConnect={onConnect} label="Review locker recovery" request={{ action: "vesting-recover", saleId: current.launchId }} variant="secondary" /></div>}</> : <p>This project has no team vesting schedule.</p>}</section>}
       {section === "treasury" && <section className="panel stack"><h2>Treasury account</h2><code className="break">{current.terms.treasury}</code><ErrorNotice message={launch.error} />

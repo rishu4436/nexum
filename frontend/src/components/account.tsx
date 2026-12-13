@@ -6,6 +6,8 @@ import {QRCodeSVG} from "qrcode.react";
 import {api,useApp,useData} from "./state";
 import {formatAda,formatUnits,shortId,type Position} from "@/lib/domain";
 import {assetSymbol} from "@/lib/markets";
+import {formatToken} from "@/lib/token-units";
+import {useTokenPrecisions} from "./token-decimals";
 import {prepareSocialWallet,SOCIAL_WALLET,walletMessage} from "@/lib/wallet";
 import {CopyAction} from "./campaign";
 import {TokenLogo} from "./token-logo";
@@ -30,11 +32,12 @@ export function WalletDesk({close}:{close:()=>void}){
   const [address,view]=useState(wallet.address);
   const [error,warn]=useState("");
   const account=app.accounts.find(a=>a.address===address&&a.network===app.network)??wallet;
-  const data=useData<Balance>(app.host.mainnet?null:"wallet/"+account.address,app.revision,"refresh-and-error");
+  const data=useData<Balance>(app.launchesEnabled?"wallet/"+account.address:null,app.revision,"refresh-and-error");
   const mainnetAssets=useMainnetBalance(account.address);
   const assets=app.host.mainnet?mainnetAssets.assets:data.data?.assets;
   const active=account.address===wallet.address;
   const units=Object.entries(assets??{}).filter(([,v])=>v!=="0");
+  const {decimals,loading}=useTokenPrecisions(units.map(([unit])=>unit),account.network);
   const [opening,setOpening]=useState(false);
   useEffect(()=>{view(wallet.address);},[wallet.address]);
   return <div className="stack wallet-desk">
@@ -45,12 +48,12 @@ export function WalletDesk({close}:{close:()=>void}){
     {app.accounts.length>1&&<label className="field">View account<select value={account.address} onChange={e=>{view(e.target.value);setTab("Tokens");}}>
       {app.accounts.map(a=><option key={a.address} value={a.address}>{a.label} · {shortId(a.address,4)} {a.address===wallet.address?"· Active":"· View only"}</option>)}</select></label>}
     {!active&&<p className="notice">Viewing a previously connected address. Only {shortId(wallet.address,5)} can sign. Switch wallets to change signer.</p>}
-    <div className="segmented">{["Tokens","Activity","Positions","Receive"].map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</div>
+    <div className="segmented">{(app.launchesEnabled?["Tokens","Activity","Positions","Receive"]:["Tokens","Receive"]).map(t=><button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</div>
     <ErrorNotice message={error||data.error||mainnetAssets.error||""}/>
     {tab==="Receive"?<div className="stack receive-box"><QRCodeSVG size={144} value={account.address} marginSize={3} title="Receive address QR"/><code className="break">{account.address}</code><CopyAction label="Copy receive address" value={account.address}/>
       {account.network==="preprod"&&<a className="text-link" href="https://docs.cardano.org/cardano-testnets/tools/faucet" rel="noreferrer" target="_blank">Get Preprod test ADA ↗</a>}
-    </div>:<div className="wallet-list stack tight">
-      {tab==="Tokens"&&(units.length?units.map(([unit,value])=><div key={unit} className="wallet-line"><TokenLogo asset={unit} size={30}/><span>{unit==="lovelace"?"Cardano":assetSymbol(unit)}<small>{unit==="lovelace"?"ADA":shortId(unit,5)}</small></span><b>{unit==="lovelace"?formatAda(value):formatUnits(value)+" units"}</b></div>):<p>{data.loading?"Reading balances…":assets?"No tokens at this address.":"Refresh to check this address."}</p>)}
+    </div>:!app.host.mainnet&&!app.launchesEnabled?<p className="notice">{app.launchesNotice}</p>:<div className="wallet-list stack tight">
+      {tab==="Tokens"&&(units.length?units.map(([unit,value])=><div key={unit} className="wallet-line"><TokenLogo asset={unit} size={30}/><span>{unit==="lovelace"?"Cardano":assetSymbol(unit)}<small>{unit==="lovelace"?"ADA":shortId(unit,5)}</small></span><b>{unit==="lovelace"?formatAda(value):loading?"…":formatToken(value,decimals[unit])+(decimals[unit]===null?" raw units":"")}</b></div>):<p>{data.loading?"Reading balances…":assets?"No tokens at this address.":"Refresh to check this address."}</p>)}
       {tab==="Activity"&&(data.data?.activity?.length?data.data.activity.map(a=><div className="position row between wrap" key={a.hash}><div><strong>{a.action}</strong><small>{a.status}</small></div><Explorer tx={a.hash} network={account.network}/></div>):<p>{data.loading?"Reading transactions…":"No NEXUM activity available."}</p>)}
       {tab==="Positions"&&(data.data?.positions?.length?data.data.positions.map(p=><div className="position row between" key={p.receipt}><span>{shortId(p.receipt,6)}<small>{p.status}</small></span><b>{formatAda(p.principal)}</b></div>):<p>{data.loading?"Checking positions…":"No protected positions found."}</p>)}
     </div>}

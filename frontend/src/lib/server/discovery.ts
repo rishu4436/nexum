@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { description, hash, launchId, paymentAddress, vestingTerms } from "../domain";
-import { HttpError } from "./http";
+import { HttpError } from "./request-body";
 
 const entry=z.object({
   launchId:launchId.refine(id=>id.startsWith("preprod-")), owner:paymentAddress, metadata:description,

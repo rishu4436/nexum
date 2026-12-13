@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { mainnetCandles } from "./mainnet-markets";
+import { mainnetCandles, mainnetPools } from "./mainnet-markets";
+import { dexFor, lpUnit } from "./minswap-network";
 import { proxy } from "@/proxy";
 import { NextRequest } from "next/server";
 import { hostSettings } from "../host";
@@ -16,6 +17,20 @@ it("scopes paid data to the selected Cardano pool and orders OHLCV chronological
   expect(get.mock.calls[0][1].headers).toEqual({"x-cg-pro-api-key":"test-only"});
   await expect(mainnetCandles("../x",false)).rejects.toThrow();
   expect(get).toHaveBeenCalledTimes(1);
+});
+it("quotes and charts the paired token when ADA is listed first",async()=>{
+  const asset="8ebb4f0eb39543cdab83eb35f5f194798817eaaa3061872b4101efdb0014df104d4554455241";
+  const id=lpUnit(asset,dexFor("mainnet").policy);
+  const get=vi.fn().mockResolvedValueOnce(Response.json({data:[{
+    attributes:{address:id,name:"ADA / METERA",base_token_price_usd:"0.13",quote_token_price_usd:"0.000015",volume_usd:{h24:"1"},reserve_in_usd:"5"},
+    relationships:{dex:{data:{id:"minswap"}},base_token:{data:{id:"cardano_0x"}},quote_token:{data:{id:"cardano_"+asset}}}
+  }],included:[{id:"cardano_"+asset,attributes:{image_url:"https://example.com/metera.png"}}]}))
+    .mockResolvedValueOnce(Response.json({data:{attributes:{ohlcv_list:[]}}}));
+  vi.stubGlobal("fetch",get);
+  const [market]=await mainnetPools();
+  expect(market).toMatchObject({price:"0.000015",priceSide:"quote",swapAsset:asset,image:"https://example.com/metera.png"});
+  await mainnetCandles(id,false,market.priceSide);
+  expect(get.mock.calls[1][0]).toContain("&token=quote");
 });
 it("serves Mainnet health while refusing Preprod reads, signing and uploads on the Mainnet host",async()=>{
   vi.stubEnv("NEXUM_PUBLIC_NETWORK","mainnet");

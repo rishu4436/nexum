@@ -50,7 +50,7 @@ export function MainnetBoard({search="",picker=false,onChoose}:{search?:string;p
 }
 export function MainnetChart({pool}:{pool?:MainnetPool}){
   const [interval,choose]=useState("hour"),[revision,refresh]=useState(0);
-  const history=useFeed<Candle[]>(pool?"/market-feed?pool="+pool.id+"&interval="+interval:null,revision);
+  const history=useFeed<Candle[]>(pool?"/market-feed?pool="+pool.id+"&interval="+interval+"&token="+(pool.priceSide??"base"):null,revision);
   return <section className="stack" id="token-chart"><div className="row between wrap"><h3>Price history · USD</h3><div className="segmented">{["hour","day"].map(v=><button key={v} aria-pressed={interval===v} onClick={()=>choose(v)}>{v==="hour"?"1h":"1d"}</button>)}</div></div>
     {history?.data?.length?<TradingChart data={history.data} label={pool?.name+" Mainnet price and volume"}/>:history?.error?<p>{history.error} <button onClick={()=>refresh(n=>n+1)}>Retry</button></p>:<p>{!pool?"Price history unavailable for this pair.":history?"Waiting for indexed trades.":"Loading pool history…"}</p>}
     {pool&&<a className="text-link" href={"https://www.geckoterminal.com/cardano/pools/"+pool.id} target="_blank" rel="noreferrer">View pool on GeckoTerminal ↗</a>}</section>;

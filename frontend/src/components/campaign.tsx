@@ -62,13 +62,13 @@ export function recordEvent(launch:Launch,raw:string|undefined,event:"visit"|"qu
     }else void api("visits/"+launch.id,{campaign,session,event}).catch(()=>{});
   }catch{/* An unavailable analytics store must never block checkout. */}
 }
-export function demoStats(sale:string,channels:Channel[],positions:{launchId:string;principal:string;campaign?:string}[]):Totals[]{
+export function demoStats(sale:string,channels:Channel[],positions:{launchId:string;principal:string;campaign?:string;points?:number}[]):Totals[]{
   const sessions=Object.values(demoRead<Record<string,{campaign:string;quoted:boolean}>>(demoKey(sale,"visits"),{}));
   const entries=positions.filter(p=>p.launchId===sale);
   return [...new Set(["",...channels.map(c=>c.id),...sessions.map(s=>s.campaign),...entries.map(p=>p.campaign??"")])].map(campaign=>{
     const v=sessions.filter(s=>s.campaign===campaign), r=entries.filter(p=>(p.campaign??"")===campaign);
     return {campaign,visits:v.length,quotes:v.filter(s=>s.quoted).length,receipts:r.length,wallets:r.length?1:0,
-      principal:String(r.reduce((a,p)=>a+BigInt(p.principal),0n)),points:0};
+      principal:String(r.reduce((a,p)=>a+BigInt(p.principal),0n)),points:r.reduce((sum,p)=>sum+(p.points??0),0)};
   });
 }
 export function CopyAction({value,label}:{value:string;label:string}){
@@ -91,7 +91,9 @@ export function CampaignHero({launch,query,design,visit=false}:{launch:Launch;qu
   const app=useApp();
   const asset=launch.network==="demo"?({"demo-arc":"demo-arc","demo-canopy":"demo-cnpy"} as Record<string,string>)[launch.id]:launch.policyId+launch.assetNameHex;
   const params=shareParams(launch.network,campaign,{...design,lots:/^[1-9]\d{0,7}$/.test(query.lots)?query.lots:design.lots});
-  useEffect(()=>{if(visit)recordEvent(launch,campaign,"visit");},[visit,launch.id,campaign]);
+  useEffect(()=>{
+    if (visit && (launch.network === "demo" || app.launchesEnabled)) recordEvent(launch,campaign,"visit");
+  },[visit,launch.id,launch.network,campaign,app.launchesEnabled]);
   return <div className="campaign-hero" style={skin(design)}>
     <div className="campaign-art">{image?<img alt="" src={image}/>:<svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">{Array.from({length:19},(_,i)=><path key={i} d={`M-20 ${90+i*4} C125 ${190-i*11},300 ${-140+i*12},415 ${28+i*4} S560 ${154-i*9},650 ${-10+i*5}`}/>)}</svg>}</div>
     <div className="campaign-body"><div className="row between"><LaunchLogo launch={launch} size={62}/><div className="row"><span className="network-tag">{app.demo?"Demo":launch.network}</span><Share path={"/buy/"+launch.id+"?"+params} title={launch.symbol}/></div></div>

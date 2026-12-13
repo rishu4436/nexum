@@ -6,7 +6,7 @@ The Preprod Demo supports direct exact-input routes between test ADA and native 
 - Use the Minswap SDK 0.5.0 OrderV2 exact-in representation, kill on failed minimum, sender signature canceller and sender payment address for both outcomes. The order pays input plus 2 tADA batcher fee and 2 tADA deposit. The network fee is additional. Set a 20 minute order expiry with a maximum 0.5 tADA cancellation tip. Expiry permits cancellation and cannot guarantee a refund time. Bound the placement transaction separately.
 - Use the regular CIP-30 review, witness validation, durable submission and reconciliation flow. Confirmation proves only placement. Check the actual spend of that exact order, valid batch transaction, authenticated pool transition and output to the receiver meeting the minimum before reporting a fill. Show the net received amount excluding returned ADA deposit. A missing index, ambiguous payout or failed check is never proof of a fill or a failed transaction.
 
-Custom tokens use raw integer units. The selector takes a policy ID followed by a hex asset name. Founders can create a pool on the [Minswap Preprod site](https://testnet-preprod.minswap.org/liquidity/create-pool) with their own available inventory. NEXUM never withdraws locked assets or signs for them. A pool can itself hold another pool’s LP token, so LP presence alone is insufficient.
+Settlement uses integer base units. The interface converts Mainnet amounts using verified [Minswap token metadata](https://docs.minswap.org/developer/aggregator-api) for the exact asset ID. Preprod MIN uses six decimals. Other unverified tokens display explicitly labelled raw units and accept integer input only. The selector takes a policy ID followed by a hex asset name. Founders can create a pool on the [Minswap Preprod site](https://testnet-preprod.minswap.org/liquidity/create-pool) with their own available inventory. NEXUM never withdraws locked assets or signs for them. A pool can itself hold another pool’s LP token, so LP presence alone is insufficient.
 
 ## Hosted exchange
 
@@ -25,3 +25,7 @@ Match the selected pool ID to the LP unit derived from the ADA/native-token pair
 Before building or submitting, verify the provider reports Mainnet genesis magic 764824073 and a current tip. Bind the CIP-30 network ID, payment address and signed order receipt to Mainnet.
 The existing exact-input minimum, expiry, escrowed batcher fee, returnable deposit, signed-order recovery and fill verification apply. Fees accrue only on verified fills.
 Store exchange history and fee ledgers by network. Require a Mainnet payment address for fee settlement. The published launch contracts and creator API remain on Preprod.
+
+## Mainnet route selection
+
+Auto compares the direct order with fresh estimates for the same pair, input and whole-route slippage limit. Rank buys by tokens per ADA spent and sales by net ADA after known route fees, excluding network costs and refundable deposits. Retain Direct on equal estimates and minimums, on provider failure and by default for Booster links. An external winner requires a fresh estimate and explicit review at the provider. Only verified direct orders participate in NEXUM receipts, fees, points and Booster checks. See [Mainnet swap routing](../docs/MAINNET-ROUTING.md).

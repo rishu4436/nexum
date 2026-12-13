@@ -97,7 +97,7 @@ export function Distribution({sale,channels,projectId}:{sale:Launch;channels:Cha
     </div>
     <section className="panel stack"><div className="row between wrap"><h2>Share your launch</h2><Link href="/docs/widget" className="text-link">Integration guide ↗</Link></div>
       {dirty&&<p className="notice">Save changes before sharing the new design.</p>}
-      {demo&&<small>Demo links open a simulation. Banner images and analytics are local to this browser.</small>}
+      {demo&&<small>{sale.id.startsWith("demo-project-") ? "This simulation is saved in this browser only. Links and widget previews require access to the same local profile." : "Demo links open a simulation. Banner images and analytics are local to this browser."}</small>}
       {origin&&<div className="distribution-link"><div className="stack"><label className="field">Magic Link<input aria-label={demo?"Demo link":"Magic Link"} readOnly value={magic} onFocus={e=>e.target.select()}/></label><div className="row wrap"><CopyAction label="Copy Magic Link" value={magic}/><a className="button secondary" target="_blank" rel="noreferrer" href={magic}>Open checkout <ArrowUpRight size={15}/></a></div></div>
       <div className="stack tight"><QRCodeSVG id="launch-qr" title="Magic Link QR code" size={114} marginSize={3} value={magic}/><button className="text-link" onClick={download}><Download size={14}/> Save QR</button></div></div>}
       <label className="field">Embed snippet<textarea className="code-input" readOnly value={attrs} onFocus={e=>e.target.select()}/></label><div className="row wrap"><CopyAction value={attrs} label="Copy snippet"/><a className="text-link" href={"/embed/"+sale.id+"?"+params} target="_blank" rel="noreferrer">Preview widget ↗</a></div>
@@ -137,7 +137,11 @@ export function DemoTools({sale,section}:{sale:Launch;section:string}){
     <form className="stack" onSubmit={e=>{
       e.preventDefault();const form=new FormData(e.currentTarget);const name=String(form.get("name")).trim(),channel=String(form.get("channel")).trim();
       if(name.length<2||channel.length<2){warn("Enter a campaign name and channel.");return;}
-      const next=[{id:"d-"+crypto.randomUUID(),name,channel,ends:sale.closesAt,points:0},...channels];
+      const points=Number(form.get("points"));
+      if(!Number.isInteger(points) || points<0 || points>1000){warn("Use a whole number of points from 0 to 1,000.");return;}
+      const next=[{id:"d-"+crypto.randomUUID(),name,channel,ends:sale.closesAt,points},...channels];
       try{localStorage.setItem(key,JSON.stringify(next));setChannels(next);warn("");e.currentTarget.reset();}catch{warn("Browser storage is unavailable.");}
-    }}><div className="two-grid"><label className="field">Campaign name<input name="name" required maxLength={70}/></label><label className="field">Channel<input name="channel" placeholder="Newsletter" required maxLength={40}/></label></div><ErrorNotice message={error}/><button className="button primary"><Plus size={16}/> Create campaign</button></form></section>;
+    }}><div className="two-grid"><label className="field">Campaign name<input name="name" required maxLength={70}/></label><label className="field">Channel<input name="channel" placeholder="Newsletter" required maxLength={40}/></label></div>
+    <label className="field">Points per virtual receipt<input type="number" name="points" required min="0" max="1000" defaultValue={0}/></label>
+    <ErrorNotice message={error}/><button className="button primary"><Plus size={16}/> Create campaign</button></form></section>;
 }

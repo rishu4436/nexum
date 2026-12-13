@@ -9,6 +9,8 @@ import { configuredNetwork, providerConfigured, getChain, verifiedWallet } from 
 import { ensureSameOrigin, failure, HttpError, json, rateLimit, readInput } from "@/lib/server/http";
 import { marketHistory, marketPools } from "@/lib/server/markets";
 import { readPool } from "@/lib/server/minswap";
+import { unitPattern } from "@/lib/swap";
+import { tokenDecimalsBatch } from "@/lib/server/token-decimals";
 import { observeOrder, seal, unseal } from "@/lib/server/swap-recovery";
 import { prepareTransaction, transactionInput, validateWitnesses } from "@/lib/server/transactions";
 
@@ -32,6 +34,10 @@ export async function GET(request:NextRequest,context:Context) {
       try{treasury=feeTreasury(network);}catch{}
       return json({ok:true,network,providerConfigured:providerConfigured(),treasury,readOnly:!providerConfigured()||!treasury,
         nufiEnabled:network==="preprod" ? process.env.NEXUM_NUFI_PREPROD==="true" && providerConfigured() : process.env.NEXUM_NUFI_MAINNET==="true"});
+    }
+    if(action==="decimals"){
+      const assets=z.array(z.string().regex(unitPattern)).min(1).max(20).parse(request.nextUrl.searchParams.getAll("asset"));
+      return json({network,decimals:await tokenDecimalsBatch(assets,network)});
     }
     const unit=request.nextUrl.searchParams.get("asset") ?? undefined;
     const chain=await getChain(true);

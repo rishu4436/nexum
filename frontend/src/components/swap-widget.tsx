@@ -32,7 +32,7 @@ export function WidgetBuilder({network,query}:Props){
   const code=valid&&origin?'<iframe src="'+origin+path.replaceAll("&","&amp;")+'" title="NEXUM token swap" width="100%" height="570" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" style="border:0;max-width:520px" loading="lazy"></iframe>':"";
   return <main className="widget-builder stack"><div className="row between"><Brand/><Link href="/">Markets</Link></div>
     <header><span className="network-tag">Cardano {network==="mainnet"?"Mainnet":"Preprod"}</span><h1>Swap widget</h1>
-      <p>Let visitors buy or sell your token from your website. They choose an amount here, approve in a wallet window, and follow the receipt on your page.</p></header>
+      <p>Let visitors buy or sell your token from your website. Direct orders open a wallet review and return a receipt to your page.{network==="mainnet"&&" External routes open at the provider for review and tracking."}</p></header>
     <div className="widget-columns"><section className="panel stack"><h2>Configure your pair</h2>
       <label>Token asset ID<input value={asset} autoCapitalize="none" spellCheck={false} onChange={e=>{setAsset(e.target.value);setCopied("");}}/></label>
       <small>Enter the policy ID followed by the hexadecimal asset name. Any project can embed a supported Minswap V2 ADA pool.</small>
@@ -63,10 +63,12 @@ export function SwapEmbed({network,query}:Props){
     const timer=setInterval(()=>{if(popup.current?.closed)setWaiting(false);},600);
     return ()=>clearInterval(timer);
   },[waiting]);
-  function open(side:"buy"|"sell",amount:string,hash?:string){
+  function open(side:"buy"|"sell",amount:string,atomic?:string,direct?:boolean,hash?:string){
     if(popup.current && !popup.current.closed && (waiting || hash)){popup.current.focus();return;}
     const token=crypto.randomUUID();nonce.current=token;
     const params=new URLSearchParams({asset,side,amount,channel:token});
+    if(atomic)params.set("atomic",atomic);
+    if(direct)params.set("direct","1");
     if(hash)params.set("order",hash);
     const url="/swap-review?"+params;
     const win=window.open(url,"_blank","popup,width=540,height=760");
@@ -75,11 +77,11 @@ export function SwapEmbed({network,query}:Props){
   return <main className="embedded-swap stack" style={{borderTopColor:accent}}><div className="row between"><strong>NEXUM Swap</strong><span className="network-tag">{network==="mainnet"?"Mainnet":"Preprod"}</span></div>
     {!unitPattern.test(asset)?<p>Missing or invalid token asset ID.</p>:<>
       {receipt?<div className="panel stack" role="status"><h2>{receipt.state}</h2><Explorer tx={receipt.hash} network={network}/>
-        <button className="button secondary" onClick={()=>open("buy","5",receipt.hash)}>Open order receipt</button>
+        <button className="button secondary" onClick={()=>open("buy","5",undefined,true,receipt.hash)}>Open order receipt</button>
         <button onClick={()=>{popup.current=null;nonce.current="";setReceipt(null);}}>New swap</button></div>:
-      <DirectOrder asset={asset} handoff={open} onConnect={()=>{}}/>}
+      <DirectOrder asset={asset} handoff={open} preferDirect={!!query.booster||query.direct==="1"} onConnect={()=>{}}/>}
       {waiting && <p role="status">Review the order in the NEXUM window. You can return here at any time.</p>}
-      {fallback && <a className="text-link" href={fallback} target="_blank" rel="noopener noreferrer">Open wallet review and track your receipt in a new tab ↗</a>}
+      {fallback && <a className="text-link" href={fallback} target="_blank" rel="noopener noreferrer">Open swap review in a new tab ↗</a>}
       <details><summary>Token identity</summary><code className="break">{asset}</code></details></>}
     <a href="/widgets" target="_blank" rel="noopener noreferrer" className="text-link">Get this widget ↗</a></main>;
 }
@@ -92,7 +94,7 @@ export function SwapApproval({network,query}:Props){
   },[channel,asset]);
   return <main className="embedded-swap stack"><Brand/><span className="network-tag">Cardano {network==="mainnet"?"Mainnet":"Preprod"}</span>
     {unitPattern.test(asset)?<><strong>{assetSymbol(asset)} · Wallet review</strong><code className="break">{asset}</code>
-      <DirectOrder asset={asset} initialSide={query.side==="sell"?"sell":"buy"} initialAmount={query.amount?.slice(0,24)??"5"}
+      <DirectOrder asset={asset} initialSide={query.side==="sell"?"sell":"buy"} initialAmount={query.amount??"5"} initialAtomic={query.atomic} preferDirect={query.direct==="1"}
         orderId={isHash(query.order)?query.order:undefined} onStatus={notify} onConnect={()=>openWallet(true)}/></>:<p>Invalid token asset ID.</p>}
     {app.walletNotice&&<p role="status">{app.walletNotice}</p>}{walletOpen && <WalletDialog onClose={()=>openWallet(false)}/>}</main>;
 }

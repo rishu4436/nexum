@@ -3,7 +3,7 @@
   const source = document.currentScript?.src;
   if (!source || window.NexumWidget) return;
   const origin = new URL(source).origin;
-  const salePattern = /^(?:(preprod|yaci)-(?:v2-)?[0-9a-f]{64}-(?:0|[1-9]\d{0,4})|demo-(?:arc|canopy|cinder))$/;
+  const salePattern = /^(?:(preprod|yaci)-(?:v2-)?[0-9a-f]{64}-(?:0|[1-9]\d{0,4})|demo-(?:arc|canopy|cinder|project-[0-9a-f]{32}))$/;
   const campaignPattern = /^[a-z0-9][a-z0-9-]{1,47}$/;
   const mounted = new WeakMap();
 

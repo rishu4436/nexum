@@ -5,7 +5,8 @@ import type { DemoState } from "./demo";
 export type Point = { time: number; price: number; volume?: number };
 export type Market = { asset: string; name: string; symbol: string; pool?: Pool; website?: string; x?: string; launch?: string; supply?: string };
 export const scale = (asset: string) => asset === MIN ? 1e6 : 1;
-export const priceOf = (pool: Pool) => Number(pool.ada) / 1e6 * scale(pool.asset) / Number(pool.min);
+export const priceOf = (pool: Pool, decimals?: number | null) =>
+  Number(pool.ada) / 1e6 * (decimals === undefined ? scale(pool.asset) : 10 ** (decimals ?? 0)) / Number(pool.min);
 export const number = (n: number) => n.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 export const minMarket: Market = { asset: MIN, name: "Minswap", symbol: "MIN", website: "https://minswap.org", x: "MinswapDEX" };
 export function assetSymbol(unit: string) {

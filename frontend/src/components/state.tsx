@@ -37,13 +37,16 @@ export function useData<T>(path: string | null, revision = 0, retention?: "refre
   return { data: current ? current.data : previous, error: current?.error ?? "", loading: Boolean(path && !current) };
 }
 
-interface Health { readOnly?:boolean; treasury?:string|null; network: ChainName; providerConfigured: boolean; nufiEnabled?: boolean }
+interface Health { readOnly?:boolean; transactionsEnabled?: boolean; treasury?:string|null; network: ChainName; providerConfigured: boolean; nufiEnabled?: boolean }
 interface LaunchCatalog { launches: Launch[]; availability: string; network: ChainName }
 
 interface AppState {
   host: HostSettings;
   health: Health | null;
   healthError: string;
+  launchesEnabled: boolean;
+  launchesChecking: boolean;
+  launchesNotice: string;
   network: ChainName;
   demo: DemoState | null;
   setDemo: (demo: DemoState | null) => void;
@@ -78,27 +81,33 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const pathname = usePathname();
   const isolatedEmbed = pathname.startsWith("/embed/") || pathname === "/widget/swap";
   const [, view, id] = pathname.split("/");
+  const simulationPreview = host.mode !== "live" && view === "embed" && /^demo-project-[0-9a-f]{32}$/.test(id);
   const liveLaunch = ["buy", "passport", "launches"].includes(view) && launchId.safeParse(id).success;
-  const demo = host.mode === "demo" ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || view === "swap-review" || liveTab ? null : storedDemo;
-  const { data: health, error: healthError } = useData<Health>(host.mode === "demo" ? null : host.mode === "live" && !host.readOnly ? "exchange/health" : "health");
+  const demo = host.mode === "demo" || simulationPreview ? storedDemo : host.mode === "live" || isolatedEmbed || liveLaunch || view === "swap-review" || liveTab ? null : storedDemo;
+  const exchangeHost = host.mode === "live" && !host.readOnly;
+  const service = useData<Health>(host.mode === "demo" ? null : exchangeHost ? "exchange/health" : "health", exchangeHost ? 0 : revision, "refresh");
+  const { data: health, error: healthError } = service;
+  // The hosted exchange can be healthy while the durable launch API is offline.
+  const launchService = useData<Health>(exchangeHost && !host.mainnet && !demo && !isolatedEmbed ? "health" : null, revision, "refresh");
+  const launchHealth = exchangeHost ? launchService : service;
   const catalog = useData<LaunchCatalog>(demo || isolatedEmbed || host.mainnet ? null : "launches", revision, "refresh-and-error");
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
-    if (isolatedEmbed) return;
+    if (isolatedEmbed && !simulationPreview) return;
     if (host.mode === "live") { liveInviter(); return; }
     const DEMO_KEY=demoProfileKey();
     try {
       const raw = localStorage.getItem(DEMO_KEY);
-      if (!raw && (host.mode==="demo" || DEMO_KEY.startsWith("nexum.demo.guest."))) {
+      if (!raw && !isolatedEmbed && (host.mode==="demo" || DEMO_KEY.startsWith("nexum.demo.guest."))) {
         const guest=newDemo(Date.now());
         localStorage.setItem(DEMO_KEY,JSON.stringify(guest)); setDemoState(guest);
       } else if (raw) {
         const parsed = JSON.parse(raw) as DemoState;
         if (typeof parsed.startedAt === "number" && /^\d+$/.test(parsed.balance) && Array.isArray(parsed.positions) && parsed.extra && parsed.tokens) setDemoState(parsed);
       }
-    } catch { localStorage.removeItem(DEMO_KEY); } finally { setDemoLoaded(true); }
-  }, [host.mode,isolatedEmbed]);
+    } catch { /* A blocked or invalid local profile must not break a public preview. */ } finally { setDemoLoaded(true); }
+  }, [host.mode,isolatedEmbed,simulationPreview]);
 
   useEffect(() => {
     if (isolatedEmbed || host.mode !== "both") return;
@@ -109,13 +118,13 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
   const setDemo = useCallback((value: DemoState | null) => {
     if (host.mode === "live" || (host.mode === "demo" && !value)) return;
     const DEMO_KEY=demoProfileKey();
-    setDemoState(value);
     if (value) {
+      localStorage.setItem(DEMO_KEY, JSON.stringify(value));
       sessionStorage.removeItem(LIVE_TAB_KEY);
       setLiveTab(false);
-      localStorage.setItem(DEMO_KEY, JSON.stringify(value));
     }
     else localStorage.removeItem(DEMO_KEY);
+    setDemoState(value);
   }, [host.mode]);
 
   useEffect(()=>{
@@ -141,9 +150,15 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     }
     if (previous?.id === SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     refresh();
-  }, [refresh, host.readOnly]);
+  }, [refresh, host.readOnly, host.mainnet]);
 
   const network = health?.network ?? catalog.data?.network ?? (host.mainnet?"mainnet":"preprod");
+  const launchesChecking = !launchHealth.data && launchHealth.loading;
+  const launchesEnabled = Boolean(!demo && !host.mainnet && !host.readOnly && launchHealth.data?.providerConfigured &&
+    launchHealth.data.network === network && network !== "mainnet" && !launchHealth.data.readOnly &&
+    (host.mode === "live" ? launchHealth.data.transactionsEnabled === true : launchHealth.data.transactionsEnabled !== false));
+  const launchesNotice = launchesChecking ? "Checking the launch service…" : host.mainnet ? "Protected launches are available on Preprod." :
+    "The launch service is offline. You can still browse launches and Passports. Studio, contributions and receipt history are unavailable.";
   const ready = Boolean(health);
   const nufiEnabled = Boolean(health?.nufiEnabled);
   const bindWallet = useCallback(async (id: string, restore: boolean, signal?: AbortSignal) => {
@@ -155,7 +170,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     if (ticket !== generation.current) return;
     const previous = activeWallet.current;
     if (previous && (previous.address !== next.address || previous.id !== next.id || previous.network !== network)) {
-      if (!host.readOnly && !host.mainnet) await api("auth/disconnect", {});
+      if (launchesEnabled) await api("auth/disconnect", {});
       if (previous.id === SOCIAL_WALLET && id !== SOCIAL_WALLET) void releaseSocialWallet().catch(() => {});
     }
     signal?.throwIfAborted();
@@ -186,7 +201,7 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     setWalletNotice("");
     localStorage.setItem(WALLET_KEY, id);
     refresh();
-  }, [network, nufiEnabled, refresh, disconnect, host.readOnly]);
+  }, [network, nufiEnabled, refresh, disconnect, launchesEnabled]);
 
   const connect = useCallback(async (id: string, signal?: AbortSignal) => {
     if (host.mode === "demo" || demo) throw new Error("Switch to the Live site to connect a wallet.");
@@ -235,10 +250,10 @@ export function AppProvider({ children, host, demoStart }: { children: ReactNode
     host,
     accounts: demo||isolatedEmbed?[]:accounts.filter(a=>a.network===network),
     wallet: demo || isolatedEmbed || wallet?.network !== network ? null : wallet, walletNotice, connect, disconnect, demo, setDemo, demoLoaded, enterDemo: () => setDemo(storedDemo ?? newDemo(Date.now())),
-    health, healthError, network, refresh, revision,
+    health, healthError, network, refresh, revision, launchesEnabled, launchesChecking, launchesNotice,
     launches: demo ? readDemoLaunches(demo) : catalog.data?.launches ?? [], availability: catalog.data?.availability ?? "unknown",
     loading: catalog.loading, catalogError: catalog.error,
-  }), [host, demoLoaded, storedDemo, accounts, wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision]);
+  }), [host, demoLoaded, storedDemo, accounts, wallet, walletNotice, connect, disconnect, demo, isolatedEmbed, network, setDemo, health, healthError, catalog.data, catalog.loading, catalog.error, refresh, revision, launchesEnabled, launchesChecking, launchesNotice]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

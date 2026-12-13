@@ -5,6 +5,8 @@ test("Mainnet shares Explore and Trade, keeps its feed, wallet and Studio on the
   const apiCalls:string[]=[];
   page.on("request",r=>{if(new URL(r.url()).pathname.startsWith("/api/"))apiCalls.push(r.url());});
   await page.route("**/exchange/health",r=>r.fulfill({json:{network:"mainnet",providerConfigured:true,readOnly:false}}));
+  await page.route("**/exchange/decimals?*",r=>r.fulfill({json:{network:"mainnet",decimals:{[asset]:6}}}));
+  await page.route("**/exchange/routes",r=>r.fulfill({json:{request:r.request().postDataJSON(),routes:[],unavailable:[],expiresAt:Date.now()+30000}}));
   await page.route("**/market-feed",r=>r.fulfill({json:[{id:poolId,swapAsset:asset,name:"NEX / ADA",dex:"Minswap",price:"0.14",volume:"1200",liquidity:"34000"}]}));
   await page.route("**/market-feed?*",r=>r.fulfill({json:[]}));
   await page.route("**/exchange/pool?*",r=>r.fulfill({json:{asset,ref:"ab".repeat(32)+"#0",ada:"100000000",min:"50000000",feeA:30,feeB:30,observedAt:Date.now()}}));

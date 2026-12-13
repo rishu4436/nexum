@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach,expect,it,vi } from "vitest";
 import {proxy} from "../../proxy";
+vi.mock("server-only",()=>({}));
 
 afterEach(()=>vi.unstubAllEnvs());
 it("blocks legacy swap creation at the hosted boundary and forwards intact sale reviews",async()=>{

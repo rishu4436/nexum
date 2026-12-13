@@ -394,8 +394,19 @@ export function creditsForBuyer(address: string, network: ChainName) {
 }
 
 export function creditsForProject(project: string) {
-  return db().prepare(`SELECT credits.network, txhash as hash, receipt, campaign, buyer, principal, credits.points FROM credits
-    INNER JOIN campaigns ON credits.campaign = campaigns.id WHERE campaigns.project_id = ? LIMIT 1000`).all(project) as unknown as Credit[];
+  return db().prepare(`SELECT c.network, c.txhash as hash, c.receipt, c.campaign, c.buyer, c.principal, c.points FROM credits c
+    INNER JOIN transactions t ON t.txhash = c.txhash AND t.network = c.network AND t.phase = 'confirmed'
+    INNER JOIN campaigns ON c.campaign = campaigns.id WHERE campaigns.project_id = ? LIMIT 1000`).all(project) as unknown as Credit[];
+}
+
+// Keep the original attribution and principal even if a failed sale voids its points.
+export function qualifyCampaign(outcome: "open" | "successful" | "failed" | "unknown", credits: Credit[], stats: Totals[]) {
+  const eligible = outcome === "open" || outcome === "successful";
+  return {
+    credits: credits.map(entry => ({ ...entry, points: eligible ? entry.points : 0,
+      status: eligible ? "confirmed" : outcome === "failed" ? "failed sale" : "unknown" })),
+    stats: eligible ? stats : stats.map(entry => ({ ...entry, points: 0 })),
+  };
 }
 
 export function campaignBelongs(project:string, campaign:string) {

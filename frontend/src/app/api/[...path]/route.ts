@@ -7,12 +7,13 @@ import { assetId, chainName, description, hash, launchId, paymentAddress, positi
 import { campaignBelongs, campaignStats, designFor, noteVisit, projectForLaunch, saveDesign } from "@/lib/server/db";
 import { designInput, visitInput, campaignId } from "@/lib/distribution";
 import { creatorUnavailable, publicRead, publishedCatalog } from "@/lib/server/discovery";
-import { hostSettings, publicDiscoveryOnly } from "@/lib/host";
+import { hostSettings } from "@/lib/host";
+import { forwardLaunch, needsLaunchBackend, verifiedLaunchBackend } from "@/lib/server/launch-backend";
 import { beneficiaryVesting, configuredNetwork, getChain, providerConfigured, readLaunch, saleAt } from "@/lib/server/chain";
 import {
   beneficiaryProjects, challenge, closeSession, consumeChallenge, createCampaign, createProject, creditsForBuyer, creditsForProject, discardReview,
   editMetadata, intentByHash, openSession, ownedProjects, projectCampaigns, publishProject, publishedProjects,
-  readProject, readSession, userIntents,
+  qualifyCampaign, readProject, readSession, userIntents,
 } from "@/lib/server/db";
 import { ensureSameOrigin, failure, HttpError, json, originFor, rateLimit, readInput, requireSession } from "@/lib/server/http";
 import { adaCandles, adaMarket, earnings, explainLaunch } from "@/lib/server/intelligence";
@@ -27,17 +28,27 @@ type Context = { params: Promise<{ path: string[] }> };
 
 export async function GET(request: NextRequest, context: Context) {
   try {
-    const [route, id, section] = (await context.params).path;
+    const { path } = await context.params;
+    const [route, id, section] = path;
     const host = hostSettings();
     const network = configuredNetwork();
-    const detached=publicDiscoveryOnly();
-    if(detached && !publicRead(route)) throw creatorUnavailable();
+    if (host.mainnet || network === "mainnet") throw new HttpError(403, "Protected launches use a test network.");
+    const detached = needsLaunchBackend();
     if (host.mode === "demo") {
       if (route === "health") return json({ ok: true, network: "demo", providerConfigured: false, transactionsEnabled: false });
       throw new HttpError(403, "The Demo site uses simulated data.");
     }
+    if (detached && !["assets","market","swaps","ready"].includes(route)) {
+      const backend = await verifiedLaunchBackend(request);
+      if (route === "health") return json({ ok: true, network, providerConfigured: Boolean(backend) || providerConfigured(), transactionsEnabled: Boolean(backend) });
+      if (backend) {
+        try { return await forwardLaunch(request, backend, path); }
+        catch (error) { if (!publicRead(route)) throw error; }
+      }
+      if (!publicRead(route)) throw creatorUnavailable();
+    }
     if (route === "health") return json({ ok: true, network, providerConfigured: providerConfigured(),
-      ...(host.mode === "live" ? { transactionsEnabled: !host.readOnly && !detached } : {}),
+      ...(host.mode === "live" || network === "preprod" ? { transactionsEnabled: !host.readOnly && providerConfigured() } : {}),
       ...(!host.readOnly && network === "preprod" && providerConfigured() && process.env.NEXUM_NUFI_PREPROD === "true" ? { nufiEnabled: true } : {}) });
     if (route === "swaps" && id === "pool") {
       rateLimit(request, "swap-pool", 30);
@@ -83,7 +94,8 @@ export async function GET(request: NextRequest, context: Context) {
       const chain = await getChain();
       const saleId=launchId.parse(request.nextUrl.searchParams.get("sale"));
       const launch=await readLaunch(chain,saleId,detached ? publishedCatalog().find(row=>row.launchId===saleId) ?? null : undefined);
-      try { return json(quoteLaunch(launch, positive.parse(request.nextUrl.searchParams.get("lots")), chain.now)); }
+      // A fresh quote lasts one minute at most. The indexer's last block can be older than that.
+      try { return json(quoteLaunch(launch, positive.parse(request.nextUrl.searchParams.get("lots")), Math.max(chain.now, Date.now()))); }
       catch (error) { if (error instanceof z.ZodError) throw error; throw new HttpError(409, error instanceof Error ? error.message : "Quote unavailable"); }
     }
     if (route === "positions" && id) {
@@ -142,10 +154,18 @@ export async function GET(request: NextRequest, context: Context) {
       if (user.network !== network) throw new HttpError(409, "Verify your wallet on the selected network");
       const pending = userIntents(user.address, network).filter((intent) => ["initialize", "vesting-lock"].includes(intent.action) &&
         ["submitting", "uncertain", "submitted", "unknown"].includes(intent.status)).slice(0, 10);
-      const chain = pending.length ? await getChain().catch(() => null) : null;
-      if (chain) await Promise.allSettled(pending.map((intent) => confirmTransaction(chain, intent)));
-      const projects = ownedProjects(user);
-      return json({ projects: projects.map((project) => ({ ...project, stats:project.launchId?campaignStats(project.id,project.launchId):[], campaigns: projectCampaigns(project.id), credits: creditsForProject(project.id) })),
+      const pendingChain = pending.length ? await getChain().catch(() => null) : null;
+      if (pendingChain) await Promise.allSettled(pending.map((intent) => confirmTransaction(pendingChain, intent)));
+      const projects = ownedProjects(user).map(project => ({ ...project, credits: creditsForProject(project.id) }));
+      const chain = !pending.length && projects.some(project => project.credits.length) ? await getChain().catch(() => null) : pendingChain;
+      return json({ projects: await Promise.all(projects.map(async project => {
+        const { launchId, credits } = project;
+        const stats = launchId ? campaignStats(project.id, launchId) : [];
+        const outcome = chain && launchId && credits.length
+          ? await saleAt(chain, launchId).readState().then(({ state }) => state.outcome).catch(() => "unknown" as const)
+          : "unknown";
+        return { ...project, campaigns: projectCampaigns(project.id), ...qualifyCampaign(outcome, credits, stats) };
+      })),
         transactions: userIntents(user.address, network).map(({ hash, action, status, evidence }) => ({ hash, action, status, projectId: evidence.projectId })) });
     }
     throw new HttpError(404, "Unknown API route");
@@ -159,12 +179,17 @@ const campaignInput = z.object({ name: z.string().trim().min(2).max(70), channel
 export async function POST(request: NextRequest, context: Context) {
   try {
     const host = hostSettings();
-    const [route, id, section] = (await context.params).path;
+    const { path } = await context.params;
+    const [route, id, section] = path;
     if (host.mode === "demo") throw new HttpError(403, "The Demo site uses simulated data.");
-    if (publicDiscoveryOnly()) throw creatorUnavailable();
+    if (host.mainnet || configuredNetwork() === "mainnet") throw new HttpError(403, "Protected launches use a test network.");
+    const detached = needsLaunchBackend();
+    const backend = detached ? await verifiedLaunchBackend(request) : undefined;
+    if (detached && !backend) throw creatorUnavailable();
     if (host.readOnly && route !== "assistant") throw new HttpError(503, "Preprod wallet actions are unavailable on this site.");
     ensureSameOrigin(request);
     const input = await readInput(request);
+    if (backend) return await forwardLaunch(request, backend, path, input);
     if(route==="visits"){
       rateLimit(request,"campaign-visits",40);
       const project=projectForLaunch(launchId.parse(id));

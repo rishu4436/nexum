@@ -1,6 +1,28 @@
 # Project Booster campaigns for NEXUM
 
-Research and proposed Preprod pilot · 12 December 2026
+## Implementation status · 13 December 2026
+
+Open `/boosters` for confirmed campaigns on the current network, `/boosters/new` to fund a campaign and `/boosters/preview` for a wallet-free practice run. Studio and Rewards link to the same workspace. The [settlement specification](../spec/booster.md) defines the trust model and failure states. Practice purchases never reach the exchange ledger. The local simulator stores its custom campaign with the virtual wallet.
+
+The introductory charge is 5 ADA per funded campaign, or 5 test ADA on Preprod. The sponsor also supplies a refundable 3 ADA reserve and both token budgets. No percentage is taken from those rewards. The existing exchange fee is separate. This is a proposed starting price for early projects. Campaign fees do not count as collected until the funding transaction confirms. No public funding was enabled during development.
+
+The funding wallet must hold the assets. Being a sponsor does not prove issuer identity. Each phase lasts 1–14 days. Founders can require 0–100 rolling Alpha Points, 1–3 separate direct purchases per phase, and a minimum USD equivalent per purchase. The second phase requires completing the first. Each phase divides its budget evenly among its qualifiers, rounded down in base units. One payment key can join once and claim once. The initial limit is 500 keys per campaign. This measures wallets, with no guarantee of unique people or net holdings.
+
+Use the verified [direct purchase ledger](SWAP-FEES-AND-POINTS.md). Campaign trade links select Direct. A provider handoff does not establish a fill. Enrollment uses a five-minute signed challenge. Verification uses payment credential, exact token and execution time. A 24-hour delay allows pricing and confirmations. Opening the campaign after the delay advances bounded final checks automatically, including absent wallets. The screen needs to remain open or be revisited until the count completes. Pending, returned, unpriced, out-of-window and rolled-back orders cannot earn an award. The claim window closes 30 days after the scheduled unlock. The sponsor recovers unused funds with their own key after the refund slot.
+
+X profiles are optional links only. No incentive is conditioned on any social interaction under the [X developer policy](https://docs.x.com/developer-terms/policy). Telegram, Discord, liquidity provision and staking are outside this release.
+
+### Deployment conditions
+
+Booster runs independently of the protected-sale service. It uses the selected exchange network, the existing fee treasury and exchange seal, local SQLite or private Vercel Blob conditional writes. A separate private `NEXUM_BOOSTER_SEED` of 32 random bytes encoded in lowercase hex derives the campaign authorization keys. Store a backup securely for the full life of every vault. Never expose it to the browser or reuse the exchange seal. A missing seed disables publication. Mainnet publication also requires the explicit `NEXUM_BOOSTER_MAINNET` release switch. Keep it off until a funded Preprod exercise and independent custody review are complete. Funding is controlled by a native script and the distribution signer until expiry. The script does not validate awards on-chain.
+
+Before funding, download the recovery record. It includes the native script and expiry slot. The funding ID is saved locally before signing. Reopen that campaign after an interruption to confirm or retry the same signed transaction. The recovery endpoint returns the original script even if the signer is unavailable. Never send assets directly to a vault.
+
+### Evidence and release checks
+
+Run the frontend tests, production build, Playwright local and Mainnet configurations. The optional `NEXUM_CHECK_QUOTES=1` checks real read-only provider quotes. `NEXUM_CHECK_POOL=1` exercises Preprod parameters with synthetic inputs and mocked campaign submission. For a funded rehearsal, use distinct Preprod sponsor and participant payment keys. Verify signed enrollment, wrong networks and tokens, repeat purchases, claim, missed phase, lost-response recovery, residual refund, and a restart using the same private store. Preserve hashes and verify all balances before changing release settings.
+
+## Background research · 12 December 2026
 
 ## What Binance actually runs
 

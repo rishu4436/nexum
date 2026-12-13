@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Check, CircleHelp, LockKeyhole, ShieldCheck, Timer, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { recordEvent } from "./campaign";
+import { demoKey, demoRead, recordEvent, type Channel } from "./campaign";
 import { campaignId } from "@/lib/distribution";
 import { demoContribute } from "@/lib/demo";
 import { formatAda, formatUnits, quoteLaunch, shortId, type Launch, type PreparedTransaction, type Quote, type TransactionObservation } from "@/lib/domain";
@@ -19,8 +19,16 @@ import { SwapAmounts, SwapReceipt } from "./swap-receipt";
 type Action = "swap" | "initialize" | "contribute" | "settle" | "refund" | "finalize" | "recover-inventory" | "vesting-lock" | "vesting-claim" | "vesting-recover";
 type Request = { action: Action; swap?: import("@/lib/swap").Swap; saleId?: string; projectId?: string; lots?: string; stateTx?: string; receipt?: string; campaign?: string; vestingRef?: string };
 
-export function TransactionAction({ label, request, onConnect, variant = "primary" }: {
+export function LaunchServiceNotice() {
+  const app = useApp();
+  return <div className="notice stack" role="status">{app.launchesNotice}
+    {!app.launchesChecking && !app.host.mainnet && !app.host.readOnly && <button className="button secondary" onClick={app.refresh}>Check again</button>}
+  </div>;
+}
+
+export function TransactionAction({ label, request, onConnect, variant = "primary", quoteExpiresAt, onExpired }: {
   label: string; request: Request; onConnect: () => void; variant?: "primary" | "secondary";
+  quoteExpiresAt?: number; onExpired?: () => void;
 }) {
   const app = useApp();
   const [review, setReview] = useState<PreparedTransaction | null>(null);
@@ -30,6 +38,8 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   const [error, setError] = useState("");
 
   async function requestReview() {
+    if (!app.launchesEnabled) return;
+    if (quoteExpiresAt && Date.now() >= quoteExpiresAt) return onExpired?.();
     if (!app.wallet) return onConnect();
     setError("");
     setStep("building");
@@ -47,7 +57,7 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   }
 
   async function sign() {
-    if (!review || !app.wallet) return;
+    if (!review || !app.wallet || !app.launchesEnabled) return;
     setError("");
     setStep("signing");
     try {
@@ -106,7 +116,8 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
   }
 
   return <>
-    <button className={`button ${variant}`} disabled={(request.action === "swap" && !request.swap) || step === "building" || Boolean(app.demo) || app.host.readOnly} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>
+    {!app.launchesEnabled ? <LaunchServiceNotice /> : !(quoteExpiresAt && Date.now() >= quoteExpiresAt) &&
+      <button className={`button ${variant}`} disabled={(request.action === "swap" && !request.swap) || step === "building"} onClick={requestReview}>{step === "building" ? "Building transaction…" : label}<ArrowRight size={15} /></button>}
     {!review && <ErrorNotice message={error} />}
     {review && <Modal title={review.title} onClose={close} suspended={step === "signing" && reviewWallet?.id === SOCIAL_WALLET}>
       <div className="journey" aria-label="Transaction progress">{(review.swap ? ["Review","Wallet","Order","Payout"] : ["Review","Wallet","Pending","Receipt"]).map((title,i)=><span key={title} className={i<=(step==="confirmed"?3:step==="broadcasting"||step==="submitted"||step==="failed"?2:step==="signing"?1:0)?"lit":""}>{title}</span>)}</div>
@@ -114,7 +125,7 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
       {step === "broadcasting" || step === "submitted" || step === "confirmed" || step === "failed" ? <div className="stack">
         {step === "broadcasting" ? <p role="status">Sending signed transaction…</p> : <><Status value={review.swap && status?.status === "confirmed" ? "Order confirmed" : status?.status ?? "uncertain"} />{status?.swap && status.status === "confirmed" ? <SwapReceipt data={status} /> : <p>{step === "confirmed" ? "Confirmed on the selected chain and matched to the reviewed output." : step === "failed" ? "This transaction ended. Close the review before requesting a new one." : "Checking whether the transaction landed. Don’t submit again while confirmation is pending."}</p>}</>}
         {status?.observation && <p className="small muted">Provider observation {status.observation}{status.observedAt ? " · " + new Date(status.observedAt).toLocaleTimeString() : ""}</p>}
-        {status?.canRetry && <button className="button secondary" onClick={async () => { try { setStatus(await api<TransactionObservation>("transactions/retry", { hash: review.hash })); } catch (cause) { setError(walletMessage(cause)); } }}>Retry original signed transaction</button>}
+        {app.launchesEnabled && status?.canRetry && <button className="button secondary" onClick={async () => { try { setStatus(await api<TransactionObservation>("transactions/retry", { hash: review.hash })); } catch (cause) { setError(walletMessage(cause)); } }}>Retry original signed transaction</button>}
         <div className="soft-panel stack"><strong>{step==="confirmed"?"Transaction receipt":"Transaction details"}</strong><span>{review.title}</span><span>Network fee · {formatAda(review.fee)}</span><code className="break">{review.hash}</code></div>
         <Explorer tx={review.hash} network={app.network} /><Link className="button secondary" href={`/transactions/${review.hash}`}>Track transaction <ArrowRight size={16} /></Link>
       </div> : <div className="stack">
@@ -127,7 +138,7 @@ export function TransactionAction({ label, request, onConnect, variant = "primar
         <p className="muted"><Timer size={14} /> Review expires at {new Date(review.expiresAt).toLocaleTimeString()}.</p>
         {review.ledgerExpiresAt && <p className="small muted">Ledger validity ends at {new Date(review.ledgerExpiresAt).toLocaleTimeString()}.</p>}
         {!error && app.wallet !== reviewWallet && <ErrorNotice message="The active wallet changed. Close this review and start a new one." />}
-        <button className="button primary full" disabled={step === "signing" || app.wallet !== reviewWallet || Boolean(app.demo)} onClick={sign}><Wallet size={16} /> {step === "signing" ? "Waiting for wallet…" : "Open wallet to sign"}</button>
+        <button className="button primary full" disabled={step === "signing" || app.wallet !== reviewWallet || !app.launchesEnabled} onClick={sign}><Wallet size={16} /> {step === "signing" ? "Waiting for wallet…" : "Open wallet to sign"}</button>
       </div>}
     </Modal>}
   </>;
@@ -137,6 +148,7 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
   const app = useApp();
   const [lots, setLots] = useState(amount && /^\d{1,8}$/.test(amount) ? amount : "1");
   const [reviewed, setReviewed] = useState<Quote | null>(null);
+  const [expired, setExpired] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -145,22 +157,42 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
   const state=phase(launch);
   const valid=/^[1-9]\d{0,7}$/.test(lots) && BigInt(lots)<=remaining;
   const principal=valid?BigInt(lots)*BigInt(launch.lotLovelace):0n;
+  useEffect(() => {
+    if (!reviewed) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, reviewed.expiresAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [reviewed]);
+
   function change(value:string) {
-    setLots(value); setReviewed(null); setSuccess(false); setError("");
+    setLots(value); setReviewed(null); setExpired(false); setSuccess(false); setError("");
   }
   async function quote() {
-    setError(""); setReviewed(null); setLoading(true);
+    setError(""); setReviewed(null); setSuccess(false); setExpired(false); setLoading(true);
     try {
       const result = launch.network === "demo" ? quoteLaunch(launch, lots, Date.now()) : await api<Quote>(`quotes?sale=${encodeURIComponent(launch.id)}&lots=${encodeURIComponent(lots)}`);
+      if (result.saleId !== launch.id || result.network !== launch.network || result.lots !== lots ||
+          result.principal !== principal.toString() || result.deposit !== launch.positionDeposit ||
+          result.allocation !== (BigInt(lots) * BigInt(launch.lotTokens)).toString() || !Number.isSafeInteger(result.expiresAt)) {
+        throw new Error("The quote does not match this sale. Refresh the quote.");
+      }
       setReviewed(result);
-      recordEvent(launch,campaign,"quote");
+      if (result.expiresAt <= Date.now()) setExpired(true);
+      else if (app.demo || app.launchesEnabled) recordEvent(launch,campaign,"quote");
     } catch (cause) { setError(walletMessage(cause)); }
     finally { setLoading(false); }
   }
 
   function simulate() {
     if (!app.demo || !reviewed) { app.enterDemo(); return; }
-    try { app.setDemo(demoContribute(app.demo, launch, reviewed.lots, Date.now(), `demo-${crypto.randomUUID()}`,campaignId(campaign))); setSuccess(true); setReviewed(null); }
+    if (Date.now() >= reviewed.expiresAt) return setExpired(true);
+    try {
+      const now = Date.now();
+      const channel = demoRead<Channel[]>(demoKey(launch.id, "channels"), []).find(item =>
+        item.id === campaignId(campaign) && item.ends > now && Number.isInteger(item.points) && item.points >= 0 && item.points <= 1000);
+      app.setDemo(demoContribute(app.demo, launch, reviewed.lots, now, `demo-${crypto.randomUUID()}`, channel?.id, channel?.points));
+      setSuccess(true);
+      setReviewed(null);
+    }
     catch (cause) { setError(walletMessage(cause)); }
   }
 
@@ -184,10 +216,14 @@ export function Contribution({ launch, amount, campaign, onConnect }: { launch: 
     </div>}</> : <div className="soft-panel stack"><h3>{state==="Full"?"Sale full · Awaiting close":state==="Resolved"?launch.status==="successful"?"Sale successful":"Sale below target":state}</h3><p>{state==="Resolved"?"Check your receipt for a claim or refund.":state==="Upcoming"?new Date(launch.opensAt).toUTCString():state==="Full"?"All lots are taken. Closes "+new Date(launch.closesAt).toUTCString():"Anyone can record the outcome after close."}</p><Link href="/portfolio" className="text-link">Track your contribution →</Link></div>}
     {success && <div role="status" className="notice success"><Check size={16} /> Virtual contribution recorded. <Link href="/portfolio">View positions</Link></div>}
     <ErrorNotice message={error} />
-    {reviewed && <div className="notice success">Quote ready · {reviewed.lots} lots · {formatAda(BigInt(reviewed.principal)+BigInt(reviewed.deposit))} before fees</div>}
-    {reviewed && (launch.network === "demo"
-      ? <button className="button primary full" onClick={simulate}>Simulate contribution <ArrowRight size={16} /></button>
-      : <TransactionAction label="Review transaction" onConnect={onConnect} request={{ action: "contribute", saleId: launch.id, lots: reviewed.lots, stateTx: reviewed.stateTx ?? undefined, campaign }} />)}
-    {!reviewed && state==="Open" && <button className="button primary full" disabled={!valid || loading || launch.status !== "open"} onClick={quote}>{loading ? "Reading sale state…" : launch.status === "open" ? "Get contribution quote" : "Contributions closed"} <ArrowRight size={16} /></button>}
+    {reviewed && state==="Open" && <>
+      {expired ? <p role="status">This quote expired. Refresh it to check the latest sale terms.</p> :
+        <div className="notice success">Quote ready · {reviewed.lots} lots · {formatAda(BigInt(reviewed.principal)+BigInt(reviewed.deposit))} before fees · Expires at {new Date(reviewed.expiresAt).toLocaleTimeString()}</div>}
+      {launch.network === "demo"
+        ? !expired && <button className="button primary full" onClick={simulate}>Simulate contribution <ArrowRight size={16} /></button>
+        : app.launchesEnabled && <TransactionAction label="Review transaction" onConnect={onConnect} quoteExpiresAt={reviewed.expiresAt} onExpired={() => setExpired(true)} request={{ action: "contribute", saleId: launch.id, lots: reviewed.lots, stateTx: reviewed.stateTx ?? undefined, campaign }} />}
+    </>}
+    {state==="Open" && launch.network !== "demo" && !app.launchesEnabled && <LaunchServiceNotice />}
+    {state==="Open" && <button className={`button ${reviewed && !expired ? "secondary" : "primary"} full`} disabled={!valid || loading || launch.status !== "open"} onClick={quote}>{loading ? "Reading sale state…" : reviewed ? "Refresh quote" : launch.status === "open" ? "Get contribution quote" : "Contributions closed"} <ArrowRight size={16} /></button>}
   </section>;
 }

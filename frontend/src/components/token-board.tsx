@@ -51,7 +51,7 @@ export function TokenBoard({search="",picker=false,choose}:{search?:string;picke
         const saved=pins.includes(m.asset);
         const href="/trade?asset="+m.asset;
         const body=<><span className="row"><TokenLogo asset={m.asset}/><span className="board-name"><strong>{m.symbol}</strong><small>{m.asset.startsWith("demo-") || m.asset===MIN?m.name:shortId(m.asset,6)}</small></span></span>
-          <strong>{m.pool ? number(priceOf(m.pool)) : "—"}</strong>
+          <strong>{m.pool ? number(priceOf(m.pool)) + (!app.demo && m.asset!==MIN ? " / raw unit" : "") : "—"}</strong>
           <span>{m.pool ? number(Number(m.pool.ada)/1e6) : "—"}</span><span>{m.pool ? m.pool.feeA/100+"%" : "—"}</span>
           <span className="board-tag">{app.demo?"Simulated":m.pool?"Minswap V2":"Check pool"}</span><ArrowUpRight size={17}/></>;
         return <div key={m.asset} className="board-entry">

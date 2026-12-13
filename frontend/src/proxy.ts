@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { campaignId,designSchema } from "./lib/distribution";
 import { HttpError, readInput } from "./lib/server/request-body";
-import { hostSettings, mainnetMarketsHost, publicDiscoveryOnly } from "./lib/host";
+import { hostSettings, mainnetMarketsHost } from "./lib/host";
+import { verifiedLaunchBackend } from "./lib/server/launch-backend";
 import { launchId } from "./lib/domain";
 
 // Only the read-only preview may be framed. Wallet and Studio routes remain first-party.
@@ -14,7 +15,6 @@ export async function proxy(request:NextRequest){
     if(["/api/","/artwork/"].some(prefix=>path.startsWith(prefix))) return NextResponse.json({error:"This endpoint is unavailable on the Mainnet site. Protected launch services use Preprod."},{status:403});
     return response;
   }
-  if(publicDiscoveryOnly()) return response;
   if(request.nextUrl.pathname.startsWith("/api/transactions/review")){
     if(request.method!=="POST" || hostSettings().mode!=="live" || !process.env.NEXUM_LIVE_API_ORIGIN) return response;
     // The persistent sale API can be deployed independently of the hosted exchange.
@@ -30,8 +30,10 @@ export async function proxy(request:NextRequest){
     }
   }
   if(!request.nextUrl.pathname.startsWith("/embed/"))return response;
-  const id=request.nextUrl.pathname.split("/")[2], backend=process.env.NEXUM_LIVE_API_ORIGIN;
-  if(!launchId.safeParse(id).success||!backend||hostSettings().mode!=="live")return response;
+  const id=request.nextUrl.pathname.split("/")[2];
+  if(!launchId.safeParse(id).success)return response;
+  const backend=await verifiedLaunchBackend(request);
+  if(!backend)return response;
   const channel=campaignId(request.nextUrl.searchParams.get("campaign")??"");
   const host=new URL(backend);
   if(host.protocol!=="https:"||host.username||host.password)return response;

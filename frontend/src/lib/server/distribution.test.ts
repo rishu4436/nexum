@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { defaults, designSchema, shareParams, widgetSnippet } from "../distribution";
-import { acquireSubmission, campaignStats, commitConfirmation, createCampaign, createProject, designFor, finishSubmission, intentById, linkMint, noteVisit, publishProject, saveDesign, saveIntent } from "./db";
+import { acquireSubmission, campaignStats, commitConfirmation, createCampaign, createProject, creditsForProject, designFor, finishSubmission, intentById, linkMint, noteVisit, publishProject, qualifyCampaign, saveDesign, saveIntent } from "./db";
 
 vi.mock("server-only",()=>({}));
 vi.stubEnv("NEXUM_DATA_DIR",mkdtempSync(join(tmpdir(),"nexum-distribution-")));
@@ -39,6 +39,15 @@ it("keeps branding and attribution scoped to one founder project and confirmed l
   expect(campaignStats(id,saleId).find(r=>r.campaign===campaign)).toEqual({
     campaign,visits:2,quotes:1,receipts:2,wallets:1,points:10,principal:"18014398509481986"
   });
+  const credits=creditsForProject(id), stats=campaignStats(id,saleId);
+  expect(credits).toHaveLength(2);
+  for (const outcome of ["failed","unknown","successful","open"] as const) {
+    const display=qualifyCampaign(outcome,credits,stats);
+    const points=outcome==="failed"||outcome==="unknown"?0:5;
+    expect(display.credits.map(row=>row.points)).toEqual([points,points]);
+    expect(display.stats.find(row=>row.campaign===campaign)).toMatchObject({receipts:2,points:points*2,principal:"18014398509481986"});
+  }
+  expect(creditsForProject(id)).toEqual(credits);
 });
 it("limits branding to exact origins, validated artwork, and mode-specific links",()=>{
   for(const site of ["https://user@bad.example","https://example.org/a","http://example.org","https://evil.example;"]){

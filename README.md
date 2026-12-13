@@ -31,6 +31,8 @@ Visitors choose buy or sell, enter an amount and read the minimum output inside 
 
 ## Trading fees and rewards
 
+Mainnet Trade and the swap widget compare eligible [automatic routes](docs/MAINNET-ROUTING.md). Direct swaps keep first-party order verification. External winners require a fresh review on the provider site. Open [Booster](docs/BOOSTER-CAMPAIGNS.md) at `/boosters` for sponsored two-phase purchase campaigns, or `/boosters/preview` for a wallet-free simulation.
+
 Swaps on the public networks accrue a 0.1% platform fee on verified fills. Open **Rewards** to review fees and settle from 2 ADA on Mainnet or 2 test ADA on Preprod. NEXUM Points track lifetime qualified referrals for the platform TGE. Alpha Points track 15 UTC days of verified token purchases for future project sales and airdrops. The first $2 of daily USD-equivalent volume earns one Alpha Point, and each doubling earns one more. The local simulator uses virtual wallets, fees and practice balances. Read the [fee and points rules](docs/SWAP-FEES-AND-POINTS.md) for examples and settlement details.
 
 ## Wallet and creator tools

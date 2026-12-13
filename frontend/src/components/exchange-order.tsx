@@ -7,6 +7,8 @@ import { DEMO_NETWORK_FEE, simulateOrder } from "@/lib/demo-exchange";
 import { liveInviter, creditDemoPurchase } from "@/lib/referral";
 import { adaSide, feeFor } from "@/lib/alpha";
 import { displayUnits, type Swap, type SwapReview } from "@/lib/swap";
+import { formatToken } from "@/lib/token-units";
+import { useTokenDecimals } from "./token-decimals";
 import { shortId, type PreparedTransaction, type TransactionObservation } from "@/lib/domain";
 import { walletMessage, type WalletSession } from "@/lib/wallet";
 import { api, useApp } from "./state";
@@ -142,8 +144,10 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
   const details=record??review;
   const swap=details?.swap;
   const pay=swap?.from==="tADA", token=record?.symbol??symbol, ada=app.demo?"Demo ADA":app.network==="mainnet"?"ADA":"tADA";
-  const paid=swap?displayUnits(swap.amount,pay?undefined:swap.asset)+" "+(pay?ada:token):"";
-  const out=(value:string)=>displayUnits(value,pay?swap?.asset:undefined)+" "+(pay?token:ada);
+  const {decimals,loading:decimalsLoading}=useTokenDecimals(swap?.asset,app.demo?"demo":app.network);
+  const tokenAmount=(value:string)=>decimalsLoading?"…":formatToken(value,decimals)+" "+token+(decimals===null?" (raw units)":"");
+  const paid=swap?(pay?displayUnits(swap.amount)+" "+ada:tokenAmount(swap.amount)):"";
+  const out=(value:string)=>pay?tokenAmount(value):displayUnits(value)+" "+ada;
   const received=status?.execution?.received;
   const panel=swap&&details?<div className="order-stage stack">
     <div className="row between wrap"><h2>{review?"Review swap":received?app.demo?"Simulation complete":"Swap complete":status?.execution?.state==="returned"?"Input returned":status?.status==="rejected"?"Order rejected":status?.status==="confirmed"?"Awaiting Minswap payout":"Transaction in progress"}</h2>
@@ -160,13 +164,13 @@ export function useOrder(symbol:string,orderId:string|undefined,onConnect:()=>vo
       <code className="break">{swap.asset}</code>
     </div>
     {review && !app.demo && <><small>Review by {new Date(review.expiresAt).toLocaleTimeString()} · Order expires {new Date(swap.expiry).toLocaleTimeString()}. Cancellation can take longer and cost up to 0.5 {ada} in tips.</small>
-      <details><summary>Signing account and exact outputs</summary><code className="break">{account?.address}</code>{review.outputs.map((o,i)=><div key={i} className="stack"><code className="break">{o.address}</code>{o.value.map(v=><small key={v.unit}>{v.quantity} · {v.unit}</small>)}</div>)}</details></>}
+      <details><summary>Signing account and exact outputs</summary><code className="break">{account?.address}</code>{review.outputs.map((o,i)=><div key={i} className="stack"><code className="break">{o.address}</code>{o.value.map(v=><small key={v.unit}>{v.quantity} {v.unit==="lovelace"?"lovelace":"raw units · "+v.unit}</small>)}</div>)}</details></>}
     {record && !app.demo && <><div className="row wrap">Order <Explorer tx={record.hash} network={app.network}/><CopyValue value={record.hash} label="Copy order hash"/></div>
       {status?.execution?.tx && <div className="row wrap">Settlement <Explorer tx={status.execution.tx} network={app.network}/><CopyValue value={status.execution.tx} label="Copy settlement hash"/></div>}
       {!done && <p role="status">{status?.status==="confirmed"?"Order placed. Waiting for verified payment.":"Checking the original order. Avoid submitting another swap."} Resume from Portfolio on this device.</p>}</>}
     {swap.feeVersion===1&&<small>{app.demo?"Virtual fee deducted on simulated fill.":"Accrued on verified fills. Settle from 2 "+ada+" in Rewards."} <Link href="/rewards" className="text-link">View statement ↗</Link></small>}
     <ErrorNotice message={error}/>
-    {review && <button className="button primary full" disabled={!!busy || (!app.demo && app.wallet!==account)} onClick={confirm}>{busy || (app.demo?"Confirm simulation":"Sign with "+account?.label)}</button>}
+    {review && <button className="button primary full" disabled={!!busy || decimalsLoading || (!app.demo && app.wallet!==account)} onClick={confirm}>{busy || (app.demo?"Confirm simulation":"Sign with "+account?.label)}</button>}
     {record && !done && status?.canRetry && <button className="button secondary" disabled={!!busy} onClick={()=>run("Resending…",()=>send(record))}>Resend identical signed order</button>}
     <div className="row wrap">
       {(review||done) && <button className="button secondary" disabled={!!busy} onClick={reset}>{review?"Back to quote":"New swap"}</button>}

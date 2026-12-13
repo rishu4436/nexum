@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { demoContribute, demoResolve, newDemo, readDemoLaunches } from "./demo";
+import { demoContribute, demoResolve, newDemo, readDemoLaunches, saveDemoProject } from "./demo";
 import { formatAda, parseAda, parseLaunchId, positive, quoteLaunch, statusAt } from "./domain";
 
 const now = Date.UTC(2026, 11, 11);
@@ -35,13 +35,35 @@ describe("protection and amount boundaries", () => {
 });
 
 describe("isolated demo accounting", () => {
+  it("saves a local project, restores its exact sale terms and rejects stale or duplicate contributions", () => {
+    const draft = {
+      metadata: {name:"Garden",symbol:"GRDN",description:"A virtual project"},
+      terms: {name:"Garden",supply:"200",lotTokens:"5",lotLovelace:"2000000",minLots:"1",capLots:"2",
+        opensAt:now,closesAt:now+60_000,treasury:"Demo treasury"},
+    };
+    const state = saveDemoProject(newDemo(now), draft, now);
+    const id = state.projects[0].id;
+    expect(id).toMatch(/^demo-project-[0-9a-f]{32}$/);
+    const launch = readDemoLaunches(JSON.parse(JSON.stringify(state)), now).find(item => item.id === id)!;
+    expect(launch).toMatchObject({network:"demo",status:"open",symbol:"GRDN",lotTokens:"5",policyId:"",stateTx:null});
+    expect(quoteLaunch(launch,"2",now)).toMatchObject({allocation:"10",principal:"4000000",expiresAt:now+60_000});
+    const funded = demoContribute(state,launch,"2",now,"demo-receipt");
+    expect(() => demoContribute(funded,launch,"1",now,"second")).toThrow();
+    expect(() => demoContribute(funded,launch,"1",now,"demo-receipt")).toThrow();
+    expect(demoResolve(funded,"demo-receipt","claimed").tokens.GRDN).toBe("10");
+    expect(() => saveDemoProject(state,draft,now)).toThrow("unique ticker");
+    expect(() => saveDemoProject(state,{...draft,terms:{...draft.terms,supply:"1"}},now)).toThrow();
+    expect(() => saveDemoProject(state,draft,now+60_000)).toThrow("future");
+  });
   it("returns exactly the virtual principal and deposit on failure once", () => {
     const initial = newDemo(now);
-    const funded = demoContribute(initial, readDemoLaunches(initial)[0], "2", now, "a");
+    const funded = demoContribute(initial, readDemoLaunches(initial)[0], "2", now, "a", "newsletter", 7);
     expect(funded.balance).toBe("2477000000");
+    expect(funded.positions[0].points).toBe(7);
     const refunded = demoResolve(funded, "a", "refunded");
     expect(refunded.balance).toBe(initial.balance);
     expect(refunded.positions[0].status).toBe("refunded");
+    expect(refunded.positions[0].points).toBe(0);
     expect(() => demoResolve(refunded, "a", "refunded")).toThrow();
     expect(initial.positions).toHaveLength(0);
   });
@@ -52,5 +74,18 @@ describe("isolated demo accounting", () => {
     const settled = demoResolve(funded, "b", "claimed");
     expect(settled.balance).toBe("2490000000");
     expect(settled.tokens.ARC).toBe("50");
+  });
+
+  it("removes all project points after a failed simulation and preserves separate refund rights", () => {
+    const initial = newDemo(now);
+    const sale = readDemoLaunches(initial)[0];
+    const first = demoContribute(initial, sale, "1", now, "one", "blog", 12);
+    const both = demoContribute(first, sale, "2", now, "two", "blog", 12);
+    const failed = demoResolve(both, "one", "refunded");
+    expect(failed.positions.map(item => [item.status,item.points])).toEqual([["refunded",0],["refundable",0]]);
+    expect(readDemoLaunches(failed)[0].status).toBe("failed");
+    expect(() => demoResolve(failed, "two", "claimed")).toThrow("outcome");
+    expect(() => demoContribute(failed, sale, "1", now, "three")).toThrow();
+    expect(demoResolve(failed, "two", "refunded").balance).toBe(initial.balance);
   });
 });

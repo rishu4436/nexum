@@ -8,7 +8,7 @@ import { NextRequest } from "next/server";
 import { GET,POST } from "@/app/exchange/[action]/route";
 import { MIN } from "../swap";
 vi.mock("server-only",()=>({}));
-afterEach(()=>vi.unstubAllEnvs());
+afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
 describe("Mainnet exchange boundary",()=>{
   const owner=serializeAddressObj(pubKeyAddress("ab".repeat(28)),1);
   const testnet=serializeAddressObj(pubKeyAddress("ab".repeat(28)),0);
@@ -23,6 +23,19 @@ describe("Mainnet exchange boundary",()=>{
     expect(selection.lovelace).toBe("9432100");
     expect(()=>orderParts(testnet,swap,dex)).toThrow();
     expect(()=>orderParts(owner,{...swap,asset:MIN},dexFor("preprod"))).toThrow();
+  });
+  it("serves only bounded, network-scoped token metadata before opening a chain provider",async()=>{
+    vi.stubEnv("NEXUM_HOST_MODE","live");vi.stubEnv("NEXUM_PUBLIC_NETWORK","mainnet");vi.stubEnv("CARDANO_NETWORK","mainnet");
+    vi.stubEnv("NEXUM_READ_ONLY","false");vi.stubEnv("DEMETER_MAINNET_API_KEY",undefined);
+    const get=vi.fn().mockResolvedValue(Response.json({tokens:[{token_id:asset,is_verified:true,decimals:6}]}));
+    vi.stubGlobal("fetch",get);
+    const read=(units:string[])=>GET(new NextRequest("https://test.net/exchange/decimals?asset="+units.join("&asset=")),{params:Promise.resolve({action:"decimals"})});
+    expect(await (await read([asset])).json()).toEqual({network:"mainnet",decimals:{[asset]:6}});
+    expect((await read(["METERA"])).status).toBe(400);
+    expect((await read(Array(21).fill(asset))).status).toBe(400);
+    vi.stubEnv("CARDANO_NETWORK","preprod");
+    expect((await read([asset])).status).toBe(403);
+    expect(get).toHaveBeenCalledTimes(1);
   });
   it("checks both network ID and account address before a signature",async()=>{
     expect(normalizePaymentAddress(owner,"mainnet").address).toBe(owner);

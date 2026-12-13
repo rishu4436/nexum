@@ -18,7 +18,9 @@ Public discovery works without a wallet. From a Live transaction or the wallet d
 
 Public Demo uses `NEXUM_HOST_MODE=demo` with `NEXUM_PUBLIC_NETWORK=preprod` and `CARDANO_NETWORK=preprod`. Live uses `NEXUM_HOST_MODE=live`, `NEXUM_PUBLIC_NETWORK=mainnet` and `CARDANO_NETWORK=mainnet`. The two deployments have separate credentials, wallets and transaction records. Set `NEXUM_DEMO_ORIGIN` and `NEXUM_LIVE_ORIGIN` to link them.
 
-Local development defaults to `NEXUM_HOST_MODE=both` and offers a browser-only simulator. A demo-only host without a public network also runs the simulator. Protected-launch writes require the Preprod backend with durable storage. Public discovery can run while that backend is unavailable.
+Local development defaults to `NEXUM_HOST_MODE=both` and offers a browser-only simulator. A demo-only host without a public network also runs the simulator. Finishing a simulated project saves its launch in the current browser profile. Open it to practice contribution, claim and refund flows. Saved simulations and their widget previews require the same browser storage. No wallet signature or real mint occurs.
+
+Hosted protected-launch writes require the Preprod backend with durable storage. The App checks launch availability separately from exchange availability. Public discovery, Passport and quotes can keep working when Studio and receipt history are offline. See [Preprod recovery](PREPROD.md#keeping-public-discovery-online-while-the-creator-api-is-offline).
 
 ## Launch workflow
 
@@ -38,7 +40,7 @@ Studio generates a Magic Link and the versioned SDK snippet once a launch is pub
 <nexum-widget sale="PUBLIC_LAUNCH_ID" network="preprod" theme="dark"></nexum-widget>
 ```
 
-Pass `campaign` to attribute a confirmed receipt to an active project campaign. Points have no monetary value. A counted wallet is an observed payment address. The cross-origin preview displays terms and pricing, then opens a first-party tab for wallet review. Credentials, witnesses and unsigned transaction bytes stay outside the host page.
+Pass `campaign` to attribute a confirmed receipt to an active project campaign. Points have no monetary value. Studio keeps historical receipt counts and principal visible after a failure and shows zero points for failed or unverified outcomes. A counted wallet is an observed payment address. The cross-origin preview displays terms and pricing, then opens a first-party tab for wallet review. Credentials, witnesses and unsigned transaction bytes stay outside the host page.
 
 ## Tests and capabilities
 

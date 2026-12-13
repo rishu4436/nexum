@@ -1,0 +1,40 @@
+import { expect, test } from "@playwright/test";
+
+test("walks through a Booster with no connection, network action or real funds",async({page})=>{
+  const writes:string[]=[];
+  page.on("request",req=>{if(req.method()==="POST"&&req.url().includes("/boost-api"))writes.push(req.url());});
+  await page.setViewportSize({width:375,height:820});
+  await page.goto("/boosters");
+  await page.getByRole("link",{name:"Try Booster"}).click();
+  await page.getByRole("button",{name:"Join campaign"}).click();
+  await page.getByRole("button",{name:"Simulate purchase"}).click();
+  await expect(page.locator(".boost-number")).toHaveText("4,000 ARC");
+  await page.getByRole("button",{name:"Advance to phase 2"}).click();
+  await page.getByRole("button",{name:"Simulate purchase"}).click();
+  await page.getByRole("button",{name:"Advance to claims"}).click();
+  await page.getByRole("button",{name:"Claim reward"}).click();
+  await expect(page.getByText("Added to your practice balance")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Claim reward"})).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  expect(writes).toEqual([]);
+});
+test("practice founders customize budgets and task count",async({page})=>{
+  await page.goto("/boosters/new?demo=1");
+  await expect(page.getByLabel("Token asset ID")).toHaveValue("demo-arc");
+  await page.getByLabel("Campaign name").fill("Garden club");
+  await page.getByLabel("Buys per phase").fill("2");
+  await page.getByLabel("Phase 1 · ARC").fill("125");
+  await page.getByLabel("Phase 2 · ARC").fill("250");
+  await page.getByRole("button",{name:"Start practice campaign"}).click();
+  await expect(page.getByRole("heading",{name:"Garden club"})).toBeVisible();
+  await page.getByRole("button",{name:"Join campaign"}).click();
+  await page.getByRole("button",{name:"Simulate purchase"}).click();
+  await expect(page.getByText("1 / 2 verified")).toBeVisible();
+  await page.getByRole("button",{name:"Simulate purchase"}).click();
+  await page.getByRole("button",{name:"Advance to phase 2"}).click();
+  await page.getByRole("button",{name:"Advance to claims"}).click();
+  await expect(page.locator(".boost-number")).toHaveText("125 ARC");
+  await page.getByRole("button",{name:"Claim reward"}).click();
+  await page.reload();
+  await expect(page.getByText("Added to your practice balance")).toBeVisible();
+});

@@ -126,7 +126,7 @@ export function applyFill(state:Ledger, fill:SwapFill) {
   delete state.pending[fill.order];
   return true;
 }
-async function confirmedTime(chain:Chain,hash:string,valid=true) {
+export async function confirmedTime(chain:Chain,hash:string,valid=true) {
   const detail=await chain.provider.get("txs/"+hash);
   if(detail.hash!==hash || detail.valid_contract!==valid || !Number.isSafeInteger(detail.block_time) || !detail.block) return null;
   const block=await chain.provider.get("blocks/"+detail.block);
@@ -185,9 +185,9 @@ export async function reconcile(chain:Chain,owner:string,priority?:string) {
 }
 
 // Independent of fee accrual. A market feed outage leaves the fill intact for a retry.
-async function pricePurchases(owner:string, ledger:Ledger, now:number) {
+export async function pricePurchases(owner:string, ledger:Ledger, now:number, since=now-15*DAY_MS) {
   const hours=new Set(Object.values(ledger.fills)
-    .filter(f=>f.from==="tADA" && !f.usdMicrosPerAda && f.time>=now-15*DAY_MS)
+    .filter(f=>f.from==="tADA" && !f.usdMicrosPerAda && f.time>=since)
     .map(f=>candleStart(f.time)));
   const work=[...hours].filter(h=>now-(ledger.priceChecks?.[h]??0)>30_000)
     .sort((a,b)=>(ledger.priceChecks?.[a]??0)-(ledger.priceChecks?.[b]??0)).slice(0,4);
