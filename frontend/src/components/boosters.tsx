@@ -142,7 +142,7 @@ function Composer({data,busy,review,demo,onDemo}:{data?:Directory;busy:boolean;r
       </section>
     </form></>;
 }
-type Action="join"|"buy"|"nextDay"|"advance"|"claim"|"recover"|"sync"|"retry"|"reset";
+type Action="join"|"buy"|"nextDay"|"advance"|"claim"|"recover"|"sync"|"retry"|"reset"|"customize";
 function Campaign({data:d,busy,act,address}:{data:Detail;busy:boolean;act:(a:Action)=>void;address?:string}){
   const r=d.rules,preview=r.network==="demo",p=d.mine,{split,end,unlock,expiry}=schedule(r);
   const canJoin=d.now>=r.start&&d.now<split,canClaim=d.now>=unlock&&d.now<expiry;
@@ -152,7 +152,7 @@ function Campaign({data:d,busy,act,address}:{data:Detail;busy:boolean;act:(a:Act
     <div className="boost-head"><h1>{preview?"Practice campaign":"Campaign details"}</h1><div className="row wrap">
       {!preview&&<button className="button secondary" onClick={()=>navigator.clipboard.writeText(location.href).then(()=>copy(true),()=>copy(false))}>{copied?"Link copied":"Copy campaign link"}</button>}
       <span className="boost-state">{phase(r,d.now)}</span></div></div>
-    {preview&&<div className="notice boost-head"><span>Simulation · Purchases and rewards here have no cash value.</span><button className="button secondary" onClick={()=>act("reset")}>Reset practice</button></div>}
+    {preview&&<div className="notice boost-head"><span>Simulation · Purchases and rewards here have no cash value.</span><button className="button secondary" onClick={()=>act("customize")}>Customize practice</button><button className="button secondary" onClick={()=>act("reset")}>Reset practice</button></div>}
     <div className="boost-layout">
       <div className="stack">
         {d.pending&&<section className="panel stack" role="status">
@@ -250,6 +250,7 @@ export function Boosters({id,onConnect}:Props){
   const [revision,refresh]=useState(0);
   const [approval,setApproval]=useState<{review:Review;wallet:WalletSession}>();
   const [local,setLocal]=useState<DemoBoost>();
+  const [composing,setComposing]=useState(false);
   const preview=id==="preview",demo=!!app.demo,practice=demo?app.demo?.booster??local:local;
   const updateDemo=(state:DemoBoost)=>{
     setLocal(state);
@@ -351,7 +352,8 @@ export function Boosters({id,onConnect}:Props){
   }
   function act(action:Action){
     if(preview&&practice){
-      if(action==="reset")updateDemo(sample(Date.now()));
+      if(action==="customize")setComposing(true);
+      else if(action==="reset")updateDemo(sample(Date.now()));
       else if(action==="join"||action==="buy"||action==="nextDay"||action==="advance"||action==="claim")updateDemo(advance(practice,action));
       return;
     }
@@ -379,6 +381,8 @@ export function Boosters({id,onConnect}:Props){
     {!id?<DirectoryPage data={directory} demo={demo}/>:id==="new"?
       <Composer key={demo?"practice":app.network} data={directory} demo={demo} busy={busy} review={d=>void prepare("fund",d)}
         onDemo={draft=>{updateDemo(sample(Date.now(),draft));router.push("/boosters/preview");}}/>:
+      preview&&composing?<><button className="button secondary" onClick={()=>setComposing(false)}>Back to practice</button>
+        <Composer demo busy={false} review={()=>{}} onDemo={draft=>{updateDemo(sample(Date.now(),draft));setComposing(false);}}/></>:
       current?<Campaign data={current} busy={busy} address={address} act={act}/>:demo&&!preview?
       <p>Leave simulation to view a funded campaign.</p>:!error&&<p role="status">Loading campaign…</p>}
     {approval&&wallet===approval.wallet&&<Approval review={approval.review} busy={busy} approve={()=>void submit()} close={()=>{if(!busy)setApproval(undefined);}}/>}

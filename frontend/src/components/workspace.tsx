@@ -43,7 +43,11 @@ export function Workspace({ route, query }: { route: string[]; query: Record<str
   const active = page==="app"?"/":page==="markets"||page==="assets"?"/trade":["launches", "passport", "buy"].includes(page) ? "/launches" : `/${page}`;
   let content;
   if (studio) content = <Studio section={id} projectId={sub} onConnect={openWallet} />;
-  else if (page === "boosters") content = <Boosters key={id??"directory"} id={id} onConnect={openWallet} />;
+  else if (page === "boosters") {
+    // Wait for the requested wallet mode before mounting an editable form.
+    const loadingMode = app.host.mode === "both" && (!app.demoLoaded || (query.demo === "1" && !app.demo));
+    content = loadingMode ? <p role="status">Loading Booster...</p> : <Boosters key={id??"directory"} id={id} onConnect={openWallet} />;
+  }
   else if (page === "launches" && !id) content = <Directory />;
   else if (!app.host.mainnet && ["launches", "passport", "buy"].includes(page) && id) content = <LaunchPage id={id} view={page} query={query} onConnect={openWallet} />;
   else if (app.host.mainnet && (["trade","markets","assets"].includes(page))) content = <MainnetTrade key={JSON.stringify([query.pool,query.asset,id,query.order])} asset={page==="assets"?id:query.asset} poolId={query.pool} orderId={query.order} onConnect={openWallet}/>;

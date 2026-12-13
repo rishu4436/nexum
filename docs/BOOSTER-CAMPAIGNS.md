@@ -2,7 +2,7 @@
 
 ## Implementation status · 13 December 2026
 
-Open `/boosters` for confirmed campaigns on the current network, `/boosters/new` to fund a campaign and `/boosters/preview` for a wallet-free practice run. Studio and Rewards link to the same workspace. The [settlement specification](../spec/booster.md) defines the trust model and failure states. Practice purchases never reach the exchange ledger. The local simulator stores its custom campaign with the virtual wallet.
+Open `/boosters` for confirmed campaigns on the current network, `/boosters/new` to fund a campaign and `/boosters/preview` for a wallet-free practice run. Studio and Rewards link to the same workspace. The [settlement specification](../spec/booster.md) defines the trust model and failure states. Practice purchases never reach the exchange ledger. Choose Customize practice in the public preview to try different conditions without a wallet. The public simulation lasts until you leave the preview. The local simulator stores its custom campaign with the virtual wallet.
 
 The sponsor pays **100 ADA once per new funded campaign** on Mainnet or **100 test ADA (tADA)** on Preprod. The sponsor also supplies both token budgets, a refundable 3 ADA reserve and the network fee. NEXUM takes 0% of the reward pool. The existing exchange fee is separate. Campaign fees count as collected only when the funding transaction confirms. Existing campaigns retain their original terms and incur no new campaign fee on claims or recovery. Practice campaigns remain free.
 
