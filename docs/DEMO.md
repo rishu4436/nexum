@@ -37,7 +37,7 @@ In **Booster preview**, join, simulate a purchase, advance to phase two, buy aga
 
 ## 3:30–4:00 · Explain the business and limits
 
-Open the [two-page pitch](NEXUM-Pitch.pdf) for the fee and break-even assumptions.
+Open the [ten-slide business pitch](NEXUM-Pitch.pdf) for the fee and break-even assumptions.
 
 Protected sales carry no platform success fee. Booster’s planned price is **100 ADA per funded campaign**. NEXUM takes 0% of the reward pool. A separate 3 ADA reserve is refundable. Verified direct swaps accrue **0.1%**. One sponsor fee equals the accrual on 100,000 ADA of direct fills. Count only confirmed fee payments as receipts.
 
